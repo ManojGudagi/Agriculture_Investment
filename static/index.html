@@ -1,0 +1,407 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Crop Harvest Profit Dashboard</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <!-- PIN Lock Screen -->
+  <div id="auth-screen" class="auth-screen hidden">
+    <div class="auth-card">
+      <div class="auth-top-row">
+        <div class="brand-badge" data-i18n="authBadge">🌾 Profit Sheet</div>
+        <select id="auth-lang-select" class="lang-select" aria-label="Language">
+          <option value="en">English</option>
+          <option value="hi">हिन्दी</option>
+          <option value="kn">ಕನ್ನಡ</option>
+        </select>
+      </div>
+      <h1 data-i18n="authTitle">Crop Harvest Profit Tracker</h1>
+      <p class="muted" data-i18n="authSubtitle">Enter your dashboard PIN to view and update crop sales, overall harvest costs, and 50/50 profit split.</p>
+      <form id="login-form" class="stack-md">
+        <label class="field">
+          <span data-i18n="authPinLabel">Dashboard PIN</span>
+          <input id="pin-input" type="password" inputmode="numeric" autocomplete="current-password" placeholder="Enter PIN" data-i18n-placeholder="authPinPlaceholder" required />
+        </label>
+        <div id="auth-error" class="alert alert-error hidden"></div>
+        <button type="submit" class="btn btn-primary btn-full" data-i18n="authUnlockBtn">Unlock Dashboard</button>
+      </form>
+      <p class="tiny muted auth-hint" data-i18n="authHint">Default local PIN is 1234 unless overridden in Settings or DASHBOARD_PIN.</p>
+    </div>
+  </div>
+
+  <!-- Main App Shell -->
+  <div id="app-shell" class="app-shell hidden">
+    <header class="topbar">
+      <div class="topbar-inner">
+        <div class="brand-block">
+          <div class="brand-logo">🌾</div>
+          <div>
+            <div class="brand-title-row">
+              <h1 id="farm-title">Crop Harvest Profit Tracker</h1>
+              <span id="plot-badge" class="pill pill-green">1 Acre</span>
+            </div>
+            <p class="brand-sub" data-i18n="brandSub">Crop Harvest Sales, Overall Harvest Costs &amp; 50/50 Profit Split</p>
+          </div>
+        </div>
+
+        <div class="topbar-actions">
+          <select id="lang-select" class="lang-select" aria-label="Language">
+            <option value="en">🌐 English</option>
+            <option value="hi">🌐 हिन्दी</option>
+            <option value="kn">🌐 ಕನ್ನಡ</option>
+          </select>
+          <button id="btn-add-sale" class="btn btn-primary" data-i18n="btnAddSale">+ Add Crop Sale</button>
+          <button id="btn-add-harvest-exp" class="btn btn-accent" data-i18n="btnAddHarvestCost">+ Harvest Labor/Cost</button>
+          <button id="btn-excel" class="btn btn-outline" data-i18n="btnExcel">Excel Import/Export</button>
+          <button id="btn-settings" class="btn btn-ghost" title="Settings" data-i18n="btnSettings">⚙️ Settings</button>
+          <button id="btn-logout" class="btn btn-ghost" title="Lock Dashboard" data-i18n="btnLock">🔒 Lock</button>
+        </div>
+      </div>
+    </header>
+
+    <main class="container">
+      <div id="default-pin-banner" class="alert alert-warn hidden">
+        <span data-i18n="defaultPinWarn">You are using the default PIN (1234). Open Settings to set a private PIN before deploying online.</span>
+        <button class="btn btn-sm btn-outline" id="btn-open-settings-banner" data-i18n="btnChangePin">Change PIN</button>
+      </div>
+
+      <!-- Top KPI Grid -->
+      <section class="kpi-grid" aria-label="Key Profit Metrics">
+        <article class="kpi-card kpi-highlight">
+          <div class="kpi-label" data-i18n="kpiNetProfit">Total Net Profit</div>
+          <div id="kpi-net-profit" class="kpi-value">₹0</div>
+          <div id="kpi-net-profit-sub" class="kpi-sub">Sales minus overall harvest costs</div>
+        </article>
+
+        <article class="kpi-card">
+          <div class="kpi-label" data-i18n="kpiHarvestSales">Total Harvest Sales</div>
+          <div id="kpi-harvest-sales" class="kpi-value">₹0</div>
+          <div id="kpi-harvest-sales-sub" class="kpi-sub">0 bundles sold</div>
+        </article>
+
+        <article class="kpi-card">
+          <div class="kpi-label" data-i18n="kpiHarvestCost">Harvest Labor &amp; Other Cost</div>
+          <div id="kpi-harvest-cost" class="kpi-value">₹0</div>
+          <div id="kpi-harvest-cost-sub" class="kpi-sub">Overall harvest expenses</div>
+        </article>
+
+        <article class="kpi-card">
+          <div class="kpi-label" data-i18n="kpiOwnerProfit">Profit Per Person (50% Split)</div>
+          <div id="kpi-owner-profit" class="kpi-value">₹0</div>
+          <div id="kpi-owner-profit-sub" class="kpi-sub">Equal 2-person share</div>
+        </article>
+      </section>
+
+      <!-- 50/50 Profit Split Card -->
+      <section class="settlement-card" aria-label="2-Person Profit Split Summary">
+        <div class="settlement-main">
+          <div>
+            <div class="section-eyebrow" data-i18n="splitEyebrow">2-Person 50/50 Profit Split</div>
+            <h2 id="split-headline">Each person receives ₹0</h2>
+            <p id="split-detail" class="muted"></p>
+          </div>
+        </div>
+        <div class="settlement-metrics">
+          <div class="mini-stat">
+            <span class="mini-label" id="label-p1-share">Person 1 Share (50%)</span>
+            <strong id="val-p1-share">₹0</strong>
+          </div>
+          <div class="mini-stat">
+            <span class="mini-label" id="label-p2-share">Person 2 Share (50%)</span>
+            <strong id="val-p2-share">₹0</strong>
+          </div>
+          <div class="mini-stat">
+            <span class="mini-label" data-i18n="splitMarginLabel">Profit Margin</span>
+            <strong id="val-margin-pct">0%</strong>
+          </div>
+          <div class="mini-stat">
+            <span class="mini-label" data-i18n="splitCostSplitLabel">Labor / Vehicle &amp; Other</span>
+            <strong id="val-cost-split">₹0 / ₹0</strong>
+          </div>
+        </div>
+      </section>
+
+      <!-- Navigation Tabs -->
+      <nav class="tabs" role="tablist">
+        <button class="tab active" data-tab="overview" role="tab" data-i18n="tabOverview">Overview &amp; Charts</button>
+        <button class="tab" data-tab="sales" role="tab"><span data-i18n="tabSales">Crop Sales</span> <span id="tab-sale-count" class="count-pill">0</span></button>
+        <button class="tab" data-tab="costs" role="tab"><span data-i18n="tabCosts">Harvest Labor &amp; Other Costs</span> <span id="tab-cost-count" class="count-pill">0</span></button>
+      </nav>
+
+      <!-- Tab: Overview -->
+      <section id="tab-overview" class="tab-panel active">
+        <div class="two-col">
+          <article class="panel">
+            <div class="panel-header">
+              <h3 data-i18n="chartWaterfallTitle">Sales vs Harvest Cost vs Net Profit</h3>
+              <span id="margin-pill" class="pill pill-green">Margin 0%</span>
+            </div>
+            <div id="waterfall-chart" class="waterfall-list"></div>
+          </article>
+
+          <article class="panel">
+            <div class="panel-header">
+              <h3 data-i18n="chartExpenseTitle">Overall Harvest Cost Breakdown</h3>
+              <span class="muted tiny" data-i18n="chartExpenseSub">Labor, Vehicle &amp; Other</span>
+            </div>
+            <div id="expense-breakdown" class="category-list"></div>
+          </article>
+        </div>
+
+        <article class="panel">
+          <div class="panel-header">
+            <h3 data-i18n="chartCropTitle">Crop-Wise Harvest Sales</h3>
+            <span class="muted tiny" data-i18n="chartCropSub">Revenue share by crop (harvest costs are tracked overall)</span>
+          </div>
+          <div id="crop-performance" class="crop-grid"></div>
+        </article>
+      </section>
+
+      <!-- Tab: Crop Sales -->
+      <section id="tab-sales" class="tab-panel">
+        <article class="panel">
+          <div class="panel-header wrap">
+            <div>
+              <h3 data-i18n="salesTableTitle">Crop Harvest Sales</h3>
+              <p class="muted tiny" data-i18n="salesTableSub">Quantity sold, selling price per unit, and total revenue per crop</p>
+            </div>
+            <div class="filters">
+              <input id="sale-search" type="search" placeholder="Search crop name or notes..." data-i18n-placeholder="saleSearchPlaceholder" />
+              <button id="btn-add-sale-tab" class="btn btn-primary" data-i18n="btnAddSale">+ Add Crop Sale</button>
+            </div>
+          </div>
+
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th data-i18n="colDate">Date</th>
+                  <th data-i18n="colCrop">Crop / Seed</th>
+                  <th data-i18n="colUnit">Unit</th>
+                  <th class="num" data-i18n="colQty">Qty Sold</th>
+                  <th class="num" data-i18n="colPrice">Price/Unit</th>
+                  <th class="num" data-i18n="colTotalSales">Total Sales</th>
+                  <th data-i18n="colNotes">Notes</th>
+                  <th class="actions-col" data-i18n="colActions">Actions</th>
+                </tr>
+              </thead>
+              <tbody id="sales-tbody"></tbody>
+              <tfoot id="sales-tfoot"></tfoot>
+            </table>
+          </div>
+          <div id="sales-empty" class="empty-state hidden" data-i18n="emptySales">No harvest sales recorded yet. Click + Add Crop Sale to add one.</div>
+        </article>
+      </section>
+
+      <!-- Tab: Overall Harvest Labor & Other Costs -->
+      <section id="tab-costs" class="tab-panel">
+        <article class="panel">
+          <div class="panel-header wrap">
+            <div>
+              <h3 data-i18n="costsTableTitle">Overall Harvest Labor &amp; Other Expenses</h3>
+              <p class="muted tiny" data-i18n="costsTableSub">Overall harvest labor, vehicle transport, and other harvest expenses across all crops</p>
+            </div>
+            <button id="btn-add-harvest-exp-tab" class="btn btn-accent" data-i18n="btnAddHarvestCostTab">+ Add Harvest Cost</button>
+          </div>
+
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th data-i18n="colDate">Date</th>
+                  <th data-i18n="colExpenseType">Expense Type</th>
+                  <th data-i18n="colDescription">Description</th>
+                  <th class="num" data-i18n="colAmount">Amount</th>
+                  <th data-i18n="colNotes">Notes</th>
+                  <th class="actions-col" data-i18n="colActions">Actions</th>
+                </tr>
+              </thead>
+              <tbody id="harvest-exp-tbody"></tbody>
+              <tfoot id="harvest-exp-tfoot"></tfoot>
+            </table>
+          </div>
+          <div id="harvest-exp-empty" class="empty-state hidden" data-i18n="emptyCosts">No overall harvest expenses logged yet. Click + Add Harvest Cost to add one.</div>
+        </article>
+      </section>
+    </main>
+  </div>
+
+  <!-- Modal: Add / Edit Harvest Sale -->
+  <div id="modal-sale" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal">
+      <div class="modal-header">
+        <h3 id="sale-modal-title">Add Crop Sale</h3>
+        <button class="icon-btn" data-close="modal-sale">✕</button>
+      </div>
+      <form id="sale-form" class="modal-body stack-md">
+        <input type="hidden" id="sale-id" />
+        <div class="grid-2">
+          <label class="field">
+            <span data-i18n="fieldSaleDate">Harvest / Sale Date</span>
+            <input id="sale-date" type="date" />
+          </label>
+          <label class="field">
+            <span data-i18n="fieldUnit">Unit</span>
+            <input id="sale-unit" type="text" value="Bundle" list="unit-suggestions" required />
+            <datalist id="unit-suggestions">
+              <option value="Bundle"></option>
+              <option value="Kg"></option>
+              <option value="Quintal"></option>
+              <option value="Crate"></option>
+            </datalist>
+          </label>
+        </div>
+        <label class="field">
+          <span data-i18n="fieldCropName">Crop / Seed Name</span>
+          <input id="sale-crop" type="text" list="crop-suggestions" placeholder="e.g. MEHANTI" required />
+          <datalist id="crop-suggestions"></datalist>
+        </label>
+        <div class="grid-2">
+          <label class="field">
+            <span data-i18n="fieldQtySold">Quantity Sold</span>
+            <input id="sale-qty" type="number" step="0.01" min="0.01" required />
+          </label>
+          <label class="field">
+            <span data-i18n="fieldPriceUnit">Selling Price / Unit (₹)</span>
+            <input id="sale-price" type="number" step="0.01" min="0" required />
+          </label>
+        </div>
+        <div class="preview-box" id="sale-preview">
+          Total Sales: <strong>₹0</strong>
+        </div>
+        <label class="field">
+          <span data-i18n="fieldNotes">Notes</span>
+          <input id="sale-notes" type="text" placeholder="Market/buyer notes (optional)" data-i18n-placeholder="saleNotesPlaceholder" />
+        </label>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-outline" data-close="modal-sale" data-i18n="btnCancel">Cancel</button>
+          <button type="submit" class="btn btn-primary" data-i18n="btnSaveSale">Save Crop Sale</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal: Add / Edit Overall Harvest Expense -->
+  <div id="modal-harvest-expense" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal">
+      <div class="modal-header">
+        <h3 id="he-modal-title">Add Overall Harvest Cost</h3>
+        <button class="icon-btn" data-close="modal-harvest-expense">✕</button>
+      </div>
+      <form id="he-form" class="modal-body stack-md">
+        <input type="hidden" id="he-id" />
+        <div class="grid-2">
+          <label class="field">
+            <span data-i18n="colDate">Date</span>
+            <input id="he-date" type="date" />
+          </label>
+          <label class="field">
+            <span data-i18n="fieldExpenseType">Expense Type</span>
+            <select id="he-type" required></select>
+          </label>
+        </div>
+        <label class="field">
+          <span data-i18n="fieldDescription">Description</span>
+          <input id="he-desc" type="text" placeholder="e.g. Harvest labor team / Tempo transport" data-i18n-placeholder="costDescPlaceholder" required />
+        </label>
+        <label class="field">
+          <span data-i18n="fieldAmount">Amount (₹)</span>
+          <input id="he-amount" type="number" step="0.01" min="0.01" placeholder="0.00" required />
+        </label>
+        <label class="field">
+          <span data-i18n="fieldNotes">Notes</span>
+          <input id="he-notes" type="text" placeholder="Optional details" data-i18n-placeholder="costNotesPlaceholder" />
+        </label>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-outline" data-close="modal-harvest-expense" data-i18n="btnCancel">Cancel</button>
+          <button type="submit" class="btn btn-primary" data-i18n="btnSaveCost">Save Harvest Cost</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal: Excel Import / Export -->
+  <div id="modal-excel" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal">
+      <div class="modal-header">
+        <h3 data-i18n="modalExcelTitle">Profit Sheet Excel Import &amp; Export</h3>
+        <button class="icon-btn" data-close="modal-excel">✕</button>
+      </div>
+      <div class="modal-body stack-lg">
+        <div class="excel-section">
+          <h4 data-i18n="excelExportTitle">Export Live Profit Sheet to Excel</h4>
+          <p class="muted tiny" data-i18n="excelExportSub">Download a formatted Crop Profit Tracker workbook with crop sales, overall harvest costs, and live 50/50 split formulas.</p>
+          <a href="/api/export-excel" class="btn btn-primary" download data-i18n="btnDownloadExcel">Download Profit Sheet (.xlsx)</a>
+        </div>
+        <hr class="divider" />
+        <form id="import-form" class="stack-md">
+          <h4 data-i18n="excelImportTitle">Import from Profit Sheet (.xlsx)</h4>
+          <label class="field">
+            <span data-i18n="fieldImportMode">Import Mode</span>
+            <select id="imp-mode">
+              <option value="append" data-i18n="optAppend">Append to existing rows</option>
+              <option value="replace" data-i18n="optReplace">Replace existing rows</option>
+            </select>
+          </label>
+          <label class="field">
+            <span data-i18n="fieldSelectXlsx">Select Profit Sheet .xlsx File</span>
+            <input id="imp-file" type="file" accept=".xlsx" required />
+          </label>
+          <div id="imp-result" class="alert hidden"></div>
+          <div class="modal-footer">
+            <button type="button" class="btn btn-outline" data-close="modal-excel" data-i18n="btnClose">Close</button>
+            <button type="submit" class="btn btn-accent" data-i18n="btnUploadImport">Upload &amp; Import</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Settings -->
+  <div id="modal-settings" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal">
+      <div class="modal-header">
+        <h3 data-i18n="modalSettingsTitle">Dashboard &amp; Security Settings</h3>
+        <button class="icon-btn" data-close="modal-settings">✕</button>
+      </div>
+      <form id="settings-form" class="modal-body stack-md">
+        <div class="grid-2">
+          <label class="field">
+            <span data-i18n="fieldDashTitle">Dashboard Title</span>
+            <input id="set-farm-name" type="text" required />
+          </label>
+          <label class="field">
+            <span data-i18n="fieldPlotSize">Plot Size</span>
+            <input id="set-plot-size" type="text" required />
+          </label>
+        </div>
+        <div class="grid-2">
+          <label class="field">
+            <span data-i18n="fieldP1Name">Person 1 Display Name</span>
+            <input id="set-o1-name" type="text" required />
+          </label>
+          <label class="field">
+            <span data-i18n="fieldP2Name">Person 2 Display Name</span>
+            <input id="set-o2-name" type="text" required />
+          </label>
+        </div>
+        <label class="field">
+          <span data-i18n="fieldNewPin">New Dashboard PIN (leave blank to keep current)</span>
+          <input id="set-new-pin" type="password" inputmode="numeric" minlength="4" placeholder="At least 4 characters" data-i18n-placeholder="pinMinPlaceholder" />
+        </label>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-outline" data-close="modal-settings" data-i18n="btnCancel">Cancel</button>
+          <button type="submit" class="btn btn-primary" data-i18n="btnSaveSettings">Save Settings</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div id="toast" class="toast hidden"></div>
+  <script src="/static/i18n.js"></script>
+  <script src="/static/app.js"></script>
+</body>
+</html>

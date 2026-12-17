@@ -1,0 +1,364 @@
+from __future__ import annotations
+
+import hashlib
+import hmac
+import time
+from pathlib import Path
+
+from fastapi import Depends, FastAPI, File, Form, HTTPException, Request, Response, UploadFile
+from fastapi.responses import FileResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel, Field
+
+from app.db import (
+    HARVEST_EXPENSE_TYPES,
+    _now_iso,
+    compute_summary,
+    get_conn,
+    get_settings,
+    hash_pin,
+    init_db,
+    verify_pin,
+)
+from app.excel_io import export_profit_sheet_xlsx, parse_profit_sheet_xlsx
+
+BASE_DIR = Path(__file__).resolve().parent.parent
+STATIC_DIR = BASE_DIR / "static"
+COOKIE_NAME = "farm_session"
+SESSION_TTL_SECONDS = 60 * 60 * 24 * 14  # 14 days
+
+app = FastAPI(title="Crop Harvest Profit Dashboard")
+app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
+
+
+@app.on_event("startup")
+def on_startup() -> None:
+    init_db()
+
+
+def _sign_session(secret: str, issued_at: int) -> str:
+    payload = f"farm-owner:{issued_at}"
+    sig = hmac.new(secret.encode("utf-8"), payload.encode("utf-8"), hashlib.sha256).hexdigest()
+    return f"{payload}:{sig}"
+
+
+def _verify_session(secret: str, token: str | None) -> bool:
+    if not token:
+        return False
+    parts = token.split(":")
+    if len(parts) != 3 or parts[0] != "farm-owner":
+        return False
+    try:
+        issued_at = int(parts[1])
+    except ValueError:
+        return False
+    if time.time() - issued_at > SESSION_TTL_SECONDS:
+        return False
+    expected = _sign_session(secret, issued_at)
+    return hmac.compare_digest(expected, token)
+
+
+def require_auth(request: Request) -> None:
+    token = request.cookies.get(COOKIE_NAME)
+    with get_conn() as conn:
+        secret = get_settings(conn)["session_secret"]
+    if not _verify_session(secret, token):
+        raise HTTPException(status_code=401, detail="Authentication required")
+
+
+class LoginPayload(BaseModel):
+    pin: str = Field(..., min_length=1, max_length=64)
+
+
+class HarvestSalePayload(BaseModel):
+    sale_date: str = ""
+    crop_name: str = Field(..., min_length=1, max_length=200)
+    unit: str = Field(default="Bundle", min_length=1, max_length=50)
+    quantity_sold: float = Field(..., gt=0)
+    price_per_unit: float = Field(..., ge=0)
+    notes: str = ""
+
+
+class HarvestExpensePayload(BaseModel):
+    expense_date: str = ""
+    expense_type: str = Field(..., min_length=1, max_length=100)
+    description: str = Field(..., min_length=1, max_length=300)
+    amount: float = Field(..., gt=0)
+    notes: str = ""
+
+
+class SettingsPayload(BaseModel):
+    farm_name: str = Field(..., min_length=1, max_length=120)
+    plot_size: str = Field(..., min_length=1, max_length=60)
+    owner1_name: str = Field(..., min_length=1, max_length=60)
+    owner2_name: str = Field(..., min_length=1, max_length=60)
+    new_pin: str | None = Field(default=None, min_length=4, max_length=32)
+
+
+@app.get("/")
+def serve_index() -> FileResponse:
+    return FileResponse(str(STATIC_DIR / "index.html"))
+
+
+@app.get("/api/health")
+def health() -> dict[str, str]:
+    return {"status": "ok"}
+
+
+@app.get("/api/auth/status")
+def auth_status(request: Request) -> dict[str, bool]:
+    token = request.cookies.get(COOKIE_NAME)
+    with get_conn() as conn:
+        secret = get_settings(conn)["session_secret"]
+        authenticated = _verify_session(secret, token)
+    return {"authenticated": authenticated}
+
+
+@app.post("/api/auth/login")
+def login(payload: LoginPayload, response: Response, request: Request) -> dict[str, bool]:
+    with get_conn() as conn:
+        if not verify_pin(conn, payload.pin):
+            raise HTTPException(status_code=401, detail="Invalid PIN")
+        secret = get_settings(conn)["session_secret"]
+
+    token = _sign_session(secret, int(time.time()))
+    is_https = request.url.scheme == "https" or request.headers.get("x-forwarded-proto") == "https"
+    response.set_cookie(
+        key=COOKIE_NAME,
+        value=token,
+        httponly=True,
+        samesite="lax",
+        secure=is_https,
+        max_age=SESSION_TTL_SECONDS,
+    )
+    return {"authenticated": True}
+
+
+@app.post("/api/auth/logout")
+def logout(response: Response) -> dict[str, bool]:
+    response.delete_cookie(COOKIE_NAME)
+    return {"authenticated": False}
+
+
+@app.get("/api/dashboard", dependencies=[Depends(require_auth)])
+def get_dashboard() -> dict:
+    with get_conn() as conn:
+        summary = compute_summary(conn)
+    summary["meta"] = {
+        "harvest_expense_types": HARVEST_EXPENSE_TYPES,
+    }
+    return summary
+
+
+@app.post("/api/harvest-sales", dependencies=[Depends(require_auth)])
+def create_harvest_sale(payload: HarvestSalePayload) -> dict:
+    total_sales = round(payload.quantity_sold * payload.price_per_unit, 2)
+    with get_conn() as conn:
+        new_id = conn.insert(
+            """
+            INSERT INTO harvest_sales (
+                sale_date, crop_name, unit, quantity_sold, price_per_unit,
+                total_sales, notes, created_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                payload.sale_date.strip(),
+                payload.crop_name.strip(),
+                payload.unit.strip(),
+                payload.quantity_sold,
+                payload.price_per_unit,
+                total_sales,
+                payload.notes.strip(),
+                _now_iso(),
+            ),
+        )
+    return {"id": new_id, "status": "created"}
+
+
+@app.put("/api/harvest-sales/{sale_id}", dependencies=[Depends(require_auth)])
+def update_harvest_sale(sale_id: int, payload: HarvestSalePayload) -> dict:
+    total_sales = round(payload.quantity_sold * payload.price_per_unit, 2)
+    with get_conn() as conn:
+        rowcount = conn.execute(
+            """
+            UPDATE harvest_sales
+            SET sale_date=?, crop_name=?, unit=?, quantity_sold=?, price_per_unit=?,
+                total_sales=?, notes=?
+            WHERE id=?
+            """,
+            (
+                payload.sale_date.strip(),
+                payload.crop_name.strip(),
+                payload.unit.strip(),
+                payload.quantity_sold,
+                payload.price_per_unit,
+                total_sales,
+                payload.notes.strip(),
+                sale_id,
+            ),
+        )
+        if rowcount == 0:
+            raise HTTPException(status_code=404, detail="Harvest sale not found")
+    return {"status": "updated"}
+
+
+@app.delete("/api/harvest-sales/{sale_id}", dependencies=[Depends(require_auth)])
+def delete_harvest_sale(sale_id: int) -> dict:
+    with get_conn() as conn:
+        rowcount = conn.execute("DELETE FROM harvest_sales WHERE id=?", (sale_id,))
+        if rowcount == 0:
+            raise HTTPException(status_code=404, detail="Harvest sale not found")
+    return {"status": "deleted"}
+
+
+@app.post("/api/harvest-expenses", dependencies=[Depends(require_auth)])
+def create_harvest_expense(payload: HarvestExpensePayload) -> dict:
+    with get_conn() as conn:
+        new_id = conn.insert(
+            """
+            INSERT INTO harvest_expenses (
+                expense_date, expense_type, description, amount, notes, created_at
+            ) VALUES (?, ?, ?, ?, ?, ?)
+            """,
+            (
+                payload.expense_date.strip(),
+                payload.expense_type.strip(),
+                payload.description.strip(),
+                round(payload.amount, 2),
+                payload.notes.strip(),
+                _now_iso(),
+            ),
+        )
+    return {"id": new_id, "status": "created"}
+
+
+@app.put("/api/harvest-expenses/{expense_id}", dependencies=[Depends(require_auth)])
+def update_harvest_expense(expense_id: int, payload: HarvestExpensePayload) -> dict:
+    with get_conn() as conn:
+        rowcount = conn.execute(
+            """
+            UPDATE harvest_expenses
+            SET expense_date=?, expense_type=?, description=?, amount=?, notes=?
+            WHERE id=?
+            """,
+            (
+                payload.expense_date.strip(),
+                payload.expense_type.strip(),
+                payload.description.strip(),
+                round(payload.amount, 2),
+                payload.notes.strip(),
+                expense_id,
+            ),
+        )
+        if rowcount == 0:
+            raise HTTPException(status_code=404, detail="Harvest expense not found")
+    return {"status": "updated"}
+
+
+@app.delete("/api/harvest-expenses/{expense_id}", dependencies=[Depends(require_auth)])
+def delete_harvest_expense(expense_id: int) -> dict:
+    with get_conn() as conn:
+        rowcount = conn.execute("DELETE FROM harvest_expenses WHERE id=?", (expense_id,))
+        if rowcount == 0:
+            raise HTTPException(status_code=404, detail="Harvest expense not found")
+    return {"status": "deleted"}
+
+
+@app.put("/api/settings", dependencies=[Depends(require_auth)])
+def update_settings(payload: SettingsPayload) -> dict:
+    with get_conn() as conn:
+        updates = {
+            "farm_name": payload.farm_name.strip(),
+            "plot_size": payload.plot_size.strip(),
+            "owner1_name": payload.owner1_name.strip(),
+            "owner2_name": payload.owner2_name.strip(),
+        }
+        if payload.new_pin:
+            updates["pin_hash"] = hash_pin(payload.new_pin.strip())
+        for k, v in updates.items():
+            conn.execute(
+                "INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+                (k, v),
+            )
+    return {"status": "updated"}
+
+
+@app.post("/api/import-excel", dependencies=[Depends(require_auth)])
+async def import_excel(
+    mode: str = Form("append"),
+    file: UploadFile = File(...),
+) -> dict:
+    raw = await file.read()
+    try:
+        parsed_profit = parse_profit_sheet_xlsx(raw)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    sales = parsed_profit["sales"]
+    harvest_expenses = parsed_profit["harvest_expenses"]
+
+    with get_conn() as conn:
+        if mode == "replace":
+            conn.execute("DELETE FROM harvest_sales")
+            conn.execute("DELETE FROM harvest_expenses")
+        for row in sales:
+            conn.insert(
+                """
+                INSERT INTO harvest_sales (
+                    sale_date, crop_name, unit, quantity_sold, price_per_unit,
+                    total_sales, notes, created_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    row["sale_date"],
+                    row["crop_name"],
+                    row["unit"],
+                    row["quantity_sold"],
+                    row["price_per_unit"],
+                    row["total_sales"],
+                    row["notes"],
+                    _now_iso(),
+                ),
+            )
+        for row in harvest_expenses:
+            conn.insert(
+                """
+                INSERT INTO harvest_expenses (
+                    expense_date, expense_type, description, amount, notes, created_at
+                ) VALUES (?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    row["expense_date"],
+                    row["expense_type"],
+                    row["description"],
+                    row["amount"],
+                    row["notes"],
+                    _now_iso(),
+                ),
+            )
+
+    return {
+        "imported_count": len(sales) + len(harvest_expenses),
+        "sales_count": len(sales),
+        "harvest_expenses_count": len(harvest_expenses),
+        "mode": mode,
+    }
+
+
+@app.get("/api/export-excel", dependencies=[Depends(require_auth)])
+def export_excel() -> Response:
+    with get_conn() as conn:
+        summary = compute_summary(conn)
+    xlsx_bytes = export_profit_sheet_xlsx(summary)
+    return Response(
+        content=xlsx_bytes,
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={
+            "Content-Disposition": 'attachment; filename="Crop_Profit_Tracker_Export.xlsx"'
+        },
+    )
+
+
+@app.exception_handler(HTTPException)
+async def http_exc_handler(request: Request, exc: HTTPException) -> JSONResponse:
+    return JSONResponse(status_code=exc.status_code, content={"detail": exc.detail})
