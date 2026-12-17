@@ -14,6 +14,7 @@ from app.db import (
     HARVEST_EXPENSE_TYPES,
     _now_iso,
     compute_summary,
+    ensure_db,
     get_conn,
     get_settings,
     hash_pin,
@@ -59,6 +60,7 @@ def _verify_session(secret: str, token: str | None) -> bool:
 
 
 def require_auth(request: Request) -> None:
+    ensure_db()
     token = request.cookies.get(COOKIE_NAME)
     with get_conn() as conn:
         secret = get_settings(conn)["session_secret"]
@@ -107,6 +109,7 @@ def health() -> dict[str, str]:
 
 @app.get("/api/auth/status")
 def auth_status(request: Request) -> dict[str, bool]:
+    ensure_db()
     token = request.cookies.get(COOKIE_NAME)
     with get_conn() as conn:
         secret = get_settings(conn)["session_secret"]
@@ -116,6 +119,7 @@ def auth_status(request: Request) -> dict[str, bool]:
 
 @app.post("/api/auth/login")
 def login(payload: LoginPayload, response: Response, request: Request) -> dict[str, bool]:
+    ensure_db()
     with get_conn() as conn:
         if not verify_pin(conn, payload.pin):
             raise HTTPException(status_code=401, detail="Invalid PIN")

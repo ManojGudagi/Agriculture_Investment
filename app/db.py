@@ -212,7 +212,16 @@ def _migrate_sqlite_tables(conn: DBConn) -> None:
     )
 
 
+_SCHEMA_READY = False
+
+
+def ensure_db() -> None:
+    if not _SCHEMA_READY:
+        init_db()
+
+
 def init_db() -> None:
+    global _SCHEMA_READY
     with get_conn() as conn:
         pk = "SERIAL PRIMARY KEY" if conn.dialect == "postgres" else "INTEGER PRIMARY KEY AUTOINCREMENT"
         num_type = "DOUBLE PRECISION" if conn.dialect == "postgres" else "REAL"
@@ -269,6 +278,7 @@ def init_db() -> None:
                 "INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO NOTHING",
                 (key, value),
             )
+    _SCHEMA_READY = True
 
 
 def get_settings(conn: DBConn) -> dict[str, str]:

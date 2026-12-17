@@ -22,7 +22,16 @@ A mobile-friendly FastAPI web dashboard (English, हिन्दी, ಕನ್�
 
 Open `http://localhost:8000` in your browser and unlock with PIN `1234` (change it in **Settings**).
 
-## Deploy on Render.com Free Tier (Zero Data Loss)
+## Deploy Free on Vercel + Neon (Recommended, No Credit Card, No 15-Min Sleep)
+Vercel natively detects FastAPI via `main.py` and `requirements.txt`:
+1. Sign in at [vercel.com](https://vercel.com) with GitHub -> **Add New... -> Project** -> import `ManojGudagi/Agriculture_Investment`.
+2. In **Environment Variables**, add:
+   - `DATABASE_URL` = your Neon PostgreSQL connection string (from `.env` or Neon Console)
+   - `DASHBOARD_PIN` = your private PIN
+   - `SESSION_SECRET` = any random 32+ character string
+3. Click **Deploy**. Once live, open your `https://...vercel.app` URL, unlock, click **Excel Import/Export**, and upload `Profit Sheet.xlsx`.
+
+## Alternative: Deploy on Render.com Free Tier
 Render Free Web Services have an ephemeral disk (local files reset on restart/redeploy), so connect a free external PostgreSQL database (such as **Neon.tech** or **Supabase**):
 1. Create a free PostgreSQL database on [Neon](https://neon.tech) or [Supabase](https://supabase.com) and copy the `postgresql://...` connection string.
 2. Push this project to a private GitHub repository.
