@@ -43,6 +43,8 @@ HARVEST_EXPENSE_TYPES = [
 
 
 def is_postgres() -> bool:
+    if os.environ.get("USE_SQLITE", "").strip().lower() in ("1", "true", "yes"):
+        return False
     return bool(os.environ.get("DATABASE_URL", "").strip())
 
 
