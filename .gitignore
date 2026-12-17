@@ -4,3 +4,5 @@ __pycache__/
 .env
 data/*.db
 data/*.db-journal
+.neon
+node_modules/
