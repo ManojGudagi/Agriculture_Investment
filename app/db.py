@@ -286,13 +286,24 @@ def get_settings(conn: DBConn) -> dict[str, str]:
     return {r["key"]: r["value"] for r in rows}
 
 
-def verify_pin(conn: DBConn, candidate_pin: str) -> bool:
+def authenticate_pin(conn: DBConn, candidate_pin: str) -> str | None:
+    candidate = candidate_pin.strip()
+    if not candidate:
+        return None
+    admin_pin = os.environ.get("ADMIN_PIN", "").strip()
+    if admin_pin and hmac.compare_digest(candidate, admin_pin):
+        return "admin"
+
     settings = get_settings(conn)
     stored_hash = settings.get("pin_hash")
     if stored_hash:
-        return hmac.compare_digest(hash_pin(candidate_pin.strip()), stored_hash)
+        return "user" if hmac.compare_digest(hash_pin(candidate), stored_hash) else None
     env_pin = os.environ.get("DASHBOARD_PIN", "1234")
-    return hmac.compare_digest(candidate_pin.strip(), env_pin)
+    return "user" if hmac.compare_digest(candidate, env_pin) else None
+
+
+def verify_pin(conn: DBConn, candidate_pin: str) -> bool:
+    return authenticate_pin(conn, candidate_pin) is not None
 
 
 def compute_summary(conn: DBConn) -> dict[str, Any]:

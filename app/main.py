@@ -13,13 +13,13 @@ from pydantic import BaseModel, Field
 from app.db import (
     HARVEST_EXPENSE_TYPES,
     _now_iso,
+    authenticate_pin,
     compute_summary,
     ensure_db,
     get_conn,
     get_settings,
     hash_pin,
     init_db,
-    verify_pin,
 )
 from app.excel_io import export_profit_sheet_xlsx, parse_profit_sheet_xlsx
 
@@ -37,35 +37,48 @@ def on_startup() -> None:
     init_db()
 
 
-def _sign_session(secret: str, issued_at: int) -> str:
-    payload = f"farm-owner:{issued_at}"
+def _sign_session(secret: str, role: str, issued_at: int) -> str:
+    payload = f"farm:{role}:{issued_at}"
     sig = hmac.new(secret.encode("utf-8"), payload.encode("utf-8"), hashlib.sha256).hexdigest()
     return f"{payload}:{sig}"
 
 
-def _verify_session(secret: str, token: str | None) -> bool:
+def _get_session_role(secret: str, token: str | None) -> str | None:
     if not token:
-        return False
+        return None
     parts = token.split(":")
-    if len(parts) != 3 or parts[0] != "farm-owner":
-        return False
+    if len(parts) == 4 and parts[0] == "farm" and parts[1] in ("admin", "user"):
+        role = parts[1]
+        ts_str = parts[2]
+        expected = _sign_session(secret, role, int(ts_str)) if ts_str.isdigit() else ""
+    elif len(parts) == 3 and parts[0] == "farm-owner":
+        role = "user"
+        ts_str = parts[1]
+        payload = f"farm-owner:{ts_str}"
+        expected = f"{payload}:{hmac.new(secret.encode('utf-8'), payload.encode('utf-8'), hashlib.sha256).hexdigest()}"
+    else:
+        return None
+
     try:
-        issued_at = int(parts[1])
+        issued_at = int(ts_str)
     except ValueError:
-        return False
+        return None
     if time.time() - issued_at > SESSION_TTL_SECONDS:
-        return False
-    expected = _sign_session(secret, issued_at)
-    return hmac.compare_digest(expected, token)
+        return None
+    if not hmac.compare_digest(expected, token):
+        return None
+    return role
 
 
-def require_auth(request: Request) -> None:
+def require_auth(request: Request) -> str:
     ensure_db()
     token = request.cookies.get(COOKIE_NAME)
     with get_conn() as conn:
         secret = get_settings(conn)["session_secret"]
-    if not _verify_session(secret, token):
+    role = _get_session_role(secret, token)
+    if not role:
         raise HTTPException(status_code=401, detail="Authentication required")
+    return role
 
 
 class LoginPayload(BaseModel):
@@ -108,24 +121,25 @@ def health() -> dict[str, str]:
 
 
 @app.get("/api/auth/status")
-def auth_status(request: Request) -> dict[str, bool]:
+def auth_status(request: Request) -> dict:
     ensure_db()
     token = request.cookies.get(COOKIE_NAME)
     with get_conn() as conn:
         secret = get_settings(conn)["session_secret"]
-        authenticated = _verify_session(secret, token)
-    return {"authenticated": authenticated}
+        role = _get_session_role(secret, token)
+    return {"authenticated": role is not None, "is_admin": role == "admin"}
 
 
 @app.post("/api/auth/login")
-def login(payload: LoginPayload, response: Response, request: Request) -> dict[str, bool]:
+def login(payload: LoginPayload, response: Response, request: Request) -> dict:
     ensure_db()
     with get_conn() as conn:
-        if not verify_pin(conn, payload.pin):
+        role = authenticate_pin(conn, payload.pin)
+        if not role:
             raise HTTPException(status_code=401, detail="Invalid PIN")
         secret = get_settings(conn)["session_secret"]
 
-    token = _sign_session(secret, int(time.time()))
+    token = _sign_session(secret, role, int(time.time()))
     is_https = request.url.scheme == "https" or request.headers.get("x-forwarded-proto") == "https"
     response.set_cookie(
         key=COOKIE_NAME,
@@ -135,7 +149,7 @@ def login(payload: LoginPayload, response: Response, request: Request) -> dict[s
         secure=is_https,
         max_age=SESSION_TTL_SECONDS,
     )
-    return {"authenticated": True}
+    return {"authenticated": True, "is_admin": role == "admin"}
 
 
 @app.post("/api/auth/logout")
@@ -144,10 +158,14 @@ def logout(response: Response) -> dict[str, bool]:
     return {"authenticated": False}
 
 
-@app.get("/api/dashboard", dependencies=[Depends(require_auth)])
-def get_dashboard() -> dict:
+@app.get("/api/dashboard")
+def get_dashboard(role: str = Depends(require_auth)) -> dict:
     with get_conn() as conn:
         summary = compute_summary(conn)
+    summary["settings"]["is_admin"] = role == "admin"
+    summary["settings"]["using_default_pin"] = (
+        role == "admin" and summary["settings"]["using_default_pin"]
+    )
     summary["meta"] = {
         "harvest_expense_types": HARVEST_EXPENSE_TYPES,
     }
@@ -268,8 +286,10 @@ def delete_harvest_expense(expense_id: int) -> dict:
     return {"status": "deleted"}
 
 
-@app.put("/api/settings", dependencies=[Depends(require_auth)])
-def update_settings(payload: SettingsPayload) -> dict:
+@app.put("/api/settings")
+def update_settings(payload: SettingsPayload, role: str = Depends(require_auth)) -> dict:
+    if payload.new_pin and role != "admin":
+        raise HTTPException(status_code=403, detail="Only admin can update the dashboard PIN")
     with get_conn() as conn:
         updates = {
             "farm_name": payload.farm_name.strip(),
@@ -277,7 +297,7 @@ def update_settings(payload: SettingsPayload) -> dict:
             "owner1_name": payload.owner1_name.strip(),
             "owner2_name": payload.owner2_name.strip(),
         }
-        if payload.new_pin:
+        if payload.new_pin and role == "admin":
             updates["pin_hash"] = hash_pin(payload.new_pin.strip())
         for k, v in updates.items():
             conn.execute(

@@ -125,6 +125,7 @@ function renderAll() {
   // Header & Banner
   $("farm-title").textContent = settings.farm_name;
   $("plot-badge").textContent = settings.plot_size;
+  $("admin-badge").classList.toggle("hidden", !settings.is_admin);
   $("default-pin-banner").classList.toggle("hidden", !settings.using_default_pin);
 
   populateSelect($("he-type"), meta.harvest_expense_types, trExpenseType);
@@ -438,6 +439,7 @@ function openSettingsModal() {
   $("set-o1-name").value = s.owner1_name;
   $("set-o2-name").value = s.owner2_name;
   $("set-new-pin").value = "";
+  $("admin-pin-section").classList.toggle("hidden", !s.is_admin);
   openModal("modal-settings");
 }
 
@@ -563,7 +565,8 @@ function bindEvents() {
   // Save Settings
   $("settings-form").addEventListener("submit", async (ev) => {
     ev.preventDefault();
-    const newPin = $("set-new-pin").value.trim();
+    const isAdmin = Boolean(state.data?.settings?.is_admin);
+    const newPin = isAdmin ? $("set-new-pin").value.trim() : "";
     const payload = {
       farm_name: $("set-farm-name").value,
       plot_size: $("set-plot-size").value,

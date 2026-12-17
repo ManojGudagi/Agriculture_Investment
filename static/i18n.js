@@ -1,6 +1,7 @@
 const TRANSLATIONS = {
   en: {
     langName: "English",
+    adminBadge: "Admin",
     authBadge: "🌾 Profit Sheet",
     authTitle: "Crop Harvest Profit Tracker",
     authSubtitle: "Enter your dashboard PIN to view and update crop sales, overall harvest costs, and 50/50 profit split.",
@@ -129,6 +130,7 @@ const TRANSLATIONS = {
 
   hi: {
     langName: "हिन्दी",
+    adminBadge: "एडमिन",
     authBadge: "🌾 लाभ पत्रक",
     authTitle: "फसल कटाई लाभ ट्रैकर",
     authSubtitle: "फसल बिक्री, कुल कटाई खर्च और 50/50 लाभ विभाजन देखने व अपडेट करने के लिए अपना पिन दर्ज करें।",
@@ -257,6 +259,7 @@ const TRANSLATIONS = {
 
   kn: {
     langName: "ಕನ್ನಡ",
+    adminBadge: "ಅಡ್ಮಿನ್",
     authBadge: "🌾 ಲಾಭದ ಪಟ್ಟಿ",
     authTitle: "ಬೆಳೆ ಕೊಯ್ಲು ಲಾಭ ಟ್ರ್ಯಾಕರ್",
     authSubtitle: "ಬೆಳೆ ಮಾರಾಟ, ಒಟ್ಟು ಕೊಯ್ಲು ವೆಚ್ಚ ಮತ್ತು 50/50 ಲಾಭ ಹಂಚಿಕೆಯನ್ನು ನೋಡಲು ಮತ್ತು ನವೀಕರಿಸಲು ನಿಮ್ಮ ಪಿನ್ ನಮೂದಿಸಿ.",

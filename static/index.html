@@ -42,6 +42,7 @@
             <div class="brand-title-row">
               <h1 id="farm-title">Crop Harvest Profit Tracker</h1>
               <span id="plot-badge" class="pill pill-green">1 Acre</span>
+              <span id="admin-badge" class="pill pill-amber hidden" data-i18n="adminBadge">Admin</span>
             </div>
             <p class="brand-sub" data-i18n="brandSub">Crop Harvest Sales, Overall Harvest Costs &amp; 50/50 Profit Split</p>
           </div>
@@ -397,10 +398,12 @@
             <input id="set-o2-name" type="text" required />
           </label>
         </div>
-        <label class="field">
-          <span data-i18n="fieldNewPin">New Dashboard PIN (leave blank to keep current)</span>
-          <input id="set-new-pin" type="password" inputmode="numeric" minlength="4" placeholder="At least 4 characters" data-i18n-placeholder="pinMinPlaceholder" />
-        </label>
+        <div id="admin-pin-section" class="hidden">
+          <label class="field">
+            <span data-i18n="fieldNewPin">New Dashboard PIN (leave blank to keep current)</span>
+            <input id="set-new-pin" type="password" inputmode="numeric" minlength="4" placeholder="At least 4 characters" data-i18n-placeholder="pinMinPlaceholder" />
+          </label>
+        </div>
         <div class="modal-footer">
           <button type="button" class="btn btn-outline" data-close="modal-settings" data-i18n="btnCancel">Cancel</button>
           <button type="submit" class="btn btn-primary" data-i18n="btnSaveSettings">Save Settings</button>
