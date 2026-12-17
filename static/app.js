@@ -446,6 +446,13 @@ function openSettingsModal() {
 function bindEvents() {
   $("lang-select").addEventListener("change", (ev) => applyLanguage(ev.target.value));
   $("auth-lang-select").addEventListener("change", (ev) => applyLanguage(ev.target.value));
+  $("btn-toggle-pin").addEventListener("click", () => {
+    const inp = $("pin-input");
+    const show = inp.type === "password";
+    inp.type = show ? "text" : "password";
+    $("btn-toggle-pin").textContent = show ? "🙈" : "👁️";
+    inp.focus();
+  });
 
   // Login
   $("login-form").addEventListener("submit", async (ev) => {

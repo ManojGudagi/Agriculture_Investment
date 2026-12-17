@@ -9,26 +9,61 @@
 <body>
   <!-- PIN Lock Screen -->
   <div id="auth-screen" class="auth-screen hidden">
-    <div class="auth-card">
-      <div class="auth-top-row">
-        <div class="brand-badge" data-i18n="authBadge">🌾 Profit Sheet</div>
-        <select id="auth-lang-select" class="lang-select" aria-label="Language">
-          <option value="en">English</option>
-          <option value="hi">हिन्दी</option>
-          <option value="kn">ಕನ್ನಡ</option>
-        </select>
+    <div class="auth-shell">
+      <div class="auth-hero">
+        <div class="auth-hero-glow"></div>
+        <div class="auth-hero-content">
+          <div class="auth-hero-badge" data-i18n="authBadge">🌾 Profit Sheet</div>
+          <div class="auth-hero-icon" aria-hidden="true">
+            <svg viewBox="0 0 64 64" width="52" height="52" fill="none">
+              <circle cx="32" cy="32" r="30" fill="rgba(255,255,255,0.12)" stroke="rgba(255,255,255,0.28)" stroke-width="2"/>
+              <path d="M32 48V24M32 24C32 17 38 13 45 14C44 21 39 25 32 24ZM32 30C32 23 26 19 19 20C20 27 25 31 32 30ZM23 48H41" stroke="#fde68a" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          </div>
+          <h1 class="auth-hero-title" data-i18n="authTitle">Crop Harvest Profit Tracker</h1>
+          <ul class="auth-features">
+            <li><span>🌾</span> <span data-i18n="authFeat1">Crop-wise harvest sales &amp; rates</span></li>
+            <li><span>🚜</span> <span data-i18n="authFeat2">Overall labor &amp; transport expenses</span></li>
+            <li><span>🤝</span> <span data-i18n="authFeat3">Instant 50/50 2-person profit split</span></li>
+          </ul>
+        </div>
       </div>
-      <h1 data-i18n="authTitle">Crop Harvest Profit Tracker</h1>
-      <p class="muted" data-i18n="authSubtitle">Enter your dashboard PIN to view and update crop sales, overall harvest costs, and 50/50 profit split.</p>
-      <form id="login-form" class="stack-md">
-        <label class="field">
-          <span data-i18n="authPinLabel">Dashboard PIN</span>
-          <input id="pin-input" type="password" inputmode="numeric" autocomplete="current-password" placeholder="Enter PIN" data-i18n-placeholder="authPinPlaceholder" required />
-        </label>
-        <div id="auth-error" class="alert alert-error hidden"></div>
-        <button type="submit" class="btn btn-primary btn-full" data-i18n="authUnlockBtn">Unlock Dashboard</button>
-      </form>
-      <p class="tiny muted auth-hint" data-i18n="authHint">Default local PIN is 1234 unless overridden in Settings or DASHBOARD_PIN.</p>
+
+      <div class="auth-card">
+        <div class="auth-top-row">
+          <span class="secure-pill" data-i18n="authSecureBadge">🔒 Private Farm Ledger</span>
+          <select id="auth-lang-select" class="lang-select" aria-label="Language">
+            <option value="en">🌐 English</option>
+            <option value="hi">🌐 हिन्दी</option>
+            <option value="kn">🌐 ಕನ್ನಡ</option>
+          </select>
+        </div>
+
+        <div class="auth-card-head">
+          <h2 data-i18n="authWelcome">Welcome Back</h2>
+          <p class="muted" data-i18n="authSubtitle">Enter your PIN to access live harvest sales, overall costs, and 50/50 profit splits.</p>
+        </div>
+
+        <form id="login-form" class="stack-md">
+          <label class="field">
+            <span data-i18n="authPinLabel">Dashboard PIN</span>
+            <div class="pin-input-wrap">
+              <span class="pin-leading-icon" aria-hidden="true">🔑</span>
+              <input id="pin-input" type="password" inputmode="numeric" autocomplete="current-password" placeholder="Enter your PIN" data-i18n-placeholder="authPinPlaceholder" required />
+              <button type="button" id="btn-toggle-pin" class="pin-eye-btn" aria-label="Show or hide PIN">👁️</button>
+            </div>
+          </label>
+          <div id="auth-error" class="alert alert-error hidden"></div>
+          <button type="submit" class="btn btn-primary btn-full btn-unlock">
+            <span data-i18n="authUnlockBtn">Unlock Dashboard</span>
+            <span aria-hidden="true">→</span>
+          </button>
+        </form>
+
+        <div class="auth-footer">
+          <span class="tiny muted" data-i18n="authFooterNote">Protected 2-Partner Agricultural Ledger</span>
+        </div>
+      </div>
     </div>
   </div>
 
