@@ -199,6 +199,22 @@ function populateSelect(selectEl, items, labelFn = (x) => x) {
 function renderOverview(kpis, expenseBreakdown, sales) {
   $("margin-pill").textContent = tr("marginPill", { margin: kpis.profit_margin_pct });
 
+  // Render crisp SVG profit margin donut ring
+  const pct = Math.max(0, Math.min(100, Number(kpis.profit_margin_pct || 0)));
+  const r = 42;
+  const circ = 2 * Math.PI * r;
+  const dash = (pct / 100) * circ;
+  $("margin-donut").innerHTML = `
+    <svg width="112" height="112" viewBox="0 0 112 112">
+      <circle cx="56" cy="56" r="${r}" fill="none" stroke="#fde68a" stroke-width="12" />
+      <circle cx="56" cy="56" r="${r}" fill="none" stroke="#175c39" stroke-width="12"
+        stroke-linecap="round" stroke-dasharray="${dash.toFixed(1)} ${circ.toFixed(1)}"
+        transform="rotate(-90 56 56)" />
+      <text x="56" y="54" text-anchor="middle" font-size="18" font-weight="800" fill="#13251b">${pct.toFixed(1)}%</text>
+      <text x="56" y="71" text-anchor="middle" font-size="10" font-weight="700" fill="#566b5f">${escapeHtml(tr("splitMarginLabel"))}</text>
+    </svg>
+  `;
+
   const maxVal = Math.max(
     kpis.total_harvest_sales,
     kpis.total_harvest_cost,
@@ -377,7 +393,7 @@ function renderHarvestExpensesTable(harvestExpenses) {
         <span>${formatINR(sumAmt)}</span>
       </div>
     ` + harvestExpenses.map((h) => `
-      <div class="m-card">
+      <div class="m-card m-card-cost">
         <div class="m-card-head">
           <div>
             <span class="pill pill-amber">${escapeHtml(trExpenseType(h.expense_type))}</span>

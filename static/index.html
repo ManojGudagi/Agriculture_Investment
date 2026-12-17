@@ -107,25 +107,37 @@
       <!-- Top KPI Grid -->
       <section class="kpi-grid" aria-label="Key Profit Metrics">
         <article class="kpi-card kpi-highlight">
-          <div class="kpi-label" data-i18n="kpiNetProfit">Total Net Profit</div>
+          <div class="kpi-top">
+            <span class="kpi-label" data-i18n="kpiNetProfit">Total Net Profit</span>
+            <span class="kpi-icon kpi-icon-light" aria-hidden="true">💰</span>
+          </div>
           <div id="kpi-net-profit" class="kpi-value">₹0</div>
           <div id="kpi-net-profit-sub" class="kpi-sub">Sales minus overall harvest costs</div>
         </article>
 
-        <article class="kpi-card">
-          <div class="kpi-label" data-i18n="kpiHarvestSales">Total Harvest Sales</div>
+        <article class="kpi-card kpi-sales">
+          <div class="kpi-top">
+            <span class="kpi-label" data-i18n="kpiHarvestSales">Total Harvest Sales</span>
+            <span class="kpi-icon kpi-icon-teal" aria-hidden="true">🌾</span>
+          </div>
           <div id="kpi-harvest-sales" class="kpi-value">₹0</div>
           <div id="kpi-harvest-sales-sub" class="kpi-sub">0 bundles sold</div>
         </article>
 
-        <article class="kpi-card">
-          <div class="kpi-label" data-i18n="kpiHarvestCost">Harvest Labor &amp; Other Cost</div>
+        <article class="kpi-card kpi-cost">
+          <div class="kpi-top">
+            <span class="kpi-label" data-i18n="kpiHarvestCost">Harvest Labor &amp; Other Cost</span>
+            <span class="kpi-icon kpi-icon-amber" aria-hidden="true">🚜</span>
+          </div>
           <div id="kpi-harvest-cost" class="kpi-value">₹0</div>
           <div id="kpi-harvest-cost-sub" class="kpi-sub">Overall harvest expenses</div>
         </article>
 
-        <article class="kpi-card">
-          <div class="kpi-label" data-i18n="kpiOwnerProfit">Profit Per Person (50% Split)</div>
+        <article class="kpi-card kpi-split">
+          <div class="kpi-top">
+            <span class="kpi-label" data-i18n="kpiOwnerProfit">Profit Per Person (50% Split)</span>
+            <span class="kpi-icon kpi-icon-green" aria-hidden="true">🤝</span>
+          </div>
           <div id="kpi-owner-profit" class="kpi-value">₹0</div>
           <div id="kpi-owner-profit-sub" class="kpi-sub">Equal 2-person share</div>
         </article>
@@ -175,7 +187,10 @@
               <h3 data-i18n="chartWaterfallTitle">Sales vs Harvest Cost vs Net Profit</h3>
               <span id="margin-pill" class="pill pill-green">Margin 0%</span>
             </div>
-            <div id="waterfall-chart" class="waterfall-list"></div>
+            <div class="waterfall-wrap">
+              <div id="margin-donut" class="margin-donut" aria-hidden="true"></div>
+              <div id="waterfall-chart" class="waterfall-list"></div>
+            </div>
           </article>
 
           <article class="panel">
