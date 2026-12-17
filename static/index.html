@@ -49,15 +49,15 @@
 
         <div class="topbar-actions">
           <select id="lang-select" class="lang-select" aria-label="Language">
-            <option value="en">🌐 English</option>
+            <option value="en">🌐 EN</option>
             <option value="hi">🌐 हिन्दी</option>
             <option value="kn">🌐 ಕನ್ನಡ</option>
           </select>
-          <button id="btn-add-sale" class="btn btn-primary" data-i18n="btnAddSale">+ Add Crop Sale</button>
-          <button id="btn-add-harvest-exp" class="btn btn-accent" data-i18n="btnAddHarvestCost">+ Harvest Labor/Cost</button>
-          <button id="btn-excel" class="btn btn-outline" data-i18n="btnExcel">Excel Import/Export</button>
-          <button id="btn-settings" class="btn btn-ghost" title="Settings" data-i18n="btnSettings">⚙️ Settings</button>
-          <button id="btn-logout" class="btn btn-ghost" title="Lock Dashboard" data-i18n="btnLock">🔒 Lock</button>
+          <button id="btn-add-sale" class="btn btn-primary desktop-only-btn" data-i18n="btnAddSale">+ Add Crop Sale</button>
+          <button id="btn-add-harvest-exp" class="btn btn-accent desktop-only-btn" data-i18n="btnAddHarvestCost">+ Harvest Labor/Cost</button>
+          <button id="btn-excel" class="btn btn-outline desktop-only-btn" data-i18n="btnExcel">Excel Import/Export</button>
+          <button id="btn-settings" class="btn btn-ghost btn-icon-pill" title="Settings" data-i18n="btnSettings">⚙️ Settings</button>
+          <button id="btn-logout" class="btn btn-ghost btn-icon-pill" title="Lock Dashboard" data-i18n="btnLock">🔒 Lock</button>
         </div>
       </div>
     </header>
@@ -192,6 +192,7 @@
               <tfoot id="sales-tfoot"></tfoot>
             </table>
           </div>
+          <div id="sales-cards" class="mobile-cards"></div>
           <div id="sales-empty" class="empty-state hidden" data-i18n="emptySales">No harvest sales recorded yet. Click + Add Crop Sale to add one.</div>
         </article>
       </section>
@@ -223,10 +224,18 @@
               <tfoot id="harvest-exp-tfoot"></tfoot>
             </table>
           </div>
+          <div id="harvest-exp-cards" class="mobile-cards"></div>
           <div id="harvest-exp-empty" class="empty-state hidden" data-i18n="emptyCosts">No overall harvest expenses logged yet. Click + Add Harvest Cost to add one.</div>
         </article>
       </section>
     </main>
+
+    <!-- Mobile Fixed Bottom Action Bar -->
+    <div class="mobile-bottom-bar">
+      <button id="btn-mobile-add-sale" class="btn btn-primary" data-i18n="btnAddSale">+ Add Crop Sale</button>
+      <button id="btn-mobile-add-cost" class="btn btn-accent" data-i18n="btnAddHarvestCost">+ Harvest Labor/Cost</button>
+      <button id="btn-mobile-excel" class="btn btn-outline" aria-label="Excel">📊</button>
+    </div>
   </div>
 
   <!-- Modal: Add / Edit Harvest Sale -->

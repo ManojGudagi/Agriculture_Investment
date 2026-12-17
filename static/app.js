@@ -312,8 +312,34 @@ function renderSalesTable(sales) {
         <td colspan="2"></td>
       </tr>
     `;
+    $("sales-cards").innerHTML = `
+      <div class="m-total-card">
+        <span>${escapeHtml(tr("totalCropsRow", { count: filtered.length }))}</span>
+        <span>${formatINR(sumSales)}</span>
+      </div>
+    ` + filtered.map((s) => `
+      <div class="m-card">
+        <div class="m-card-head">
+          <div>
+            <div class="m-card-title">${escapeHtml(s.crop_name)}</div>
+            <div class="muted tiny">${escapeHtml(s.sale_date || "—")}</div>
+          </div>
+          <div class="m-card-amount">${formatINR(s.total_sales)}</div>
+        </div>
+        <div class="m-card-meta">
+          <span>${s.quantity_sold.toLocaleString("en-IN")} ${escapeHtml(s.unit)}</span>
+          <span>@ ${formatINR(s.price_per_unit)} / ${escapeHtml(s.unit)}</span>
+        </div>
+        ${s.notes ? `<div class="muted tiny">${escapeHtml(s.notes)}</div>` : ""}
+        <div class="m-card-actions">
+          <button class="btn btn-sm btn-outline" data-action="edit-sale" data-id="${Number(s.id)}">${escapeHtml(tr("btnEdit"))}</button>
+          <button class="btn btn-danger-ghost" data-action="delete-sale" data-id="${Number(s.id)}">${escapeHtml(tr("btnDelete"))}</button>
+        </div>
+      </div>
+    `).join("");
   } else {
     $("sales-tfoot").innerHTML = "";
+    $("sales-cards").innerHTML = "";
   }
 }
 
@@ -344,8 +370,33 @@ function renderHarvestExpensesTable(harvestExpenses) {
         <td colspan="2"></td>
       </tr>
     `;
+    $("harvest-exp-cards").innerHTML = `
+      <div class="m-total-card">
+        <span>${escapeHtml(tr("totalCostsRow"))}</span>
+        <span>${formatINR(sumAmt)}</span>
+      </div>
+    ` + harvestExpenses.map((h) => `
+      <div class="m-card">
+        <div class="m-card-head">
+          <div>
+            <span class="pill pill-amber">${escapeHtml(trExpenseType(h.expense_type))}</span>
+            <div class="m-card-title" style="margin-top:6px;">${escapeHtml(h.description)}</div>
+          </div>
+          <div class="m-card-amount">${formatINR(h.amount)}</div>
+        </div>
+        <div class="m-card-meta">
+          <span>${escapeHtml(h.expense_date || "—")}</span>
+          ${h.notes ? `<span>${escapeHtml(h.notes)}</span>` : ""}
+        </div>
+        <div class="m-card-actions">
+          <button class="btn btn-sm btn-outline" data-action="edit-harvest-exp" data-id="${Number(h.id)}">${escapeHtml(tr("btnEdit"))}</button>
+          <button class="btn btn-danger-ghost" data-action="delete-harvest-exp" data-id="${Number(h.id)}">${escapeHtml(tr("btnDelete"))}</button>
+        </div>
+      </div>
+    `).join("");
   } else {
     $("harvest-exp-tfoot").innerHTML = "";
+    $("harvest-exp-cards").innerHTML = "";
   }
 }
 
@@ -430,12 +481,16 @@ function bindEvents() {
   // Modal triggers
   $("btn-add-sale").addEventListener("click", () => openSaleModal());
   $("btn-add-sale-tab").addEventListener("click", () => openSaleModal());
+  $("btn-mobile-add-sale").addEventListener("click", () => openSaleModal());
   $("btn-add-harvest-exp").addEventListener("click", () => openHarvestExpenseModal());
   $("btn-add-harvest-exp-tab").addEventListener("click", () => openHarvestExpenseModal());
-  $("btn-excel").addEventListener("click", () => {
+  $("btn-mobile-add-cost").addEventListener("click", () => openHarvestExpenseModal());
+  const openExcelModal = () => {
     $("imp-result").classList.add("hidden");
     openModal("modal-excel");
-  });
+  };
+  $("btn-excel").addEventListener("click", openExcelModal);
+  $("btn-mobile-excel").addEventListener("click", openExcelModal);
   $("btn-settings").addEventListener("click", openSettingsModal);
   $("btn-open-settings-banner").addEventListener("click", openSettingsModal);
 
