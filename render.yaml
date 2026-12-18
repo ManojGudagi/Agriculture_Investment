@@ -8,7 +8,7 @@ services:
     healthCheckPath: /api/health
     envVars:
       - key: DASHBOARD_PIN
-        value: "1234"
+        sync: false
       - key: ADMIN_PIN
         sync: false
       - key: DATABASE_URL

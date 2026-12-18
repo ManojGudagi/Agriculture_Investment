@@ -1,43 +1,93 @@
 # Crop Harvest Profit Dashboard
 
-A mobile-friendly FastAPI web dashboard (English, हिन्दी, ಕನ್ನಡ) for tracking crop harvest sales, overall harvest labor & other expenses, net profit, and 50/50 2-person profit split.
+A mobile-first **FastAPI** web application for tracking crop harvest sales, overall harvest labor & transport expenses, profit margins, and 50/50 2-partner profit splits—with multi-language support (**English**, **हिन्दी**, **ಕನ್ನಡ**), role-based PIN access, and Excel import/export.
 
-## Features
-- **PIN-Protected Access**: Login screen with configurable PIN (`DASHBOARD_PIN` env var or Settings modal; default `1234`).
-- **Multi-Language UI**: Instant switcher for **English**, **Hindi (हिन्दी)**, and **Kannada (ಕನ್ನಡ)**.
-- **Profit Sheet Overview**:
-  - Total Harvest Sales (Gross Revenue)
-  - Overall Harvest Labor & Other Expenses
-  - Total Net Profit & Profit Margin %
-  - 50/50 Profit Split Per Person
-- **Easy Online Updates**: `+ Add Crop Sale`, `+ Harvest Labor/Cost`, and inline Edit/Delete.
-- **Excel Import & Export**: Upload `Profit Sheet.xlsx` or export a clean `.xlsx` workbook with live Excel formulas.
-- **Dual Database Support**: Uses SQLite locally (`data/farm.db`) or PostgreSQL when `DATABASE_URL` is set (for free cloud hosting without ephemeral data loss).
+![Python](https://img.shields.io/badge/Python-3.12%2B-3776AB?logo=python&logoColor=white)
+![FastAPI](https://img.shields.io/badge/FastAPI-009688?logo=fastapi&logoColor=white)
+![PostgreSQL](https://img.shields.io/badge/PostgreSQL%20%2F%20SQLite-4169E1?logo=postgresql&logoColor=white)
+![Docker](https://img.shields.io/badge/Docker-Ready-2496ED?logo=docker&logoColor=white)
 
-## Run Locally (Windows PowerShell)
+## Key Features
 
-```powershell
-.\.venv\Scripts\uvicorn.exe app.main:app --reload --port 8000
+* **Role-Based PIN Authentication**:
+  * **User PIN (`DASHBOARD_PIN`)**: View analytics, log/edit crop sales and harvest costs, and import/export Excel sheets.
+  * **Admin PIN (`ADMIN_PIN`)**: Full access plus the ability to update the shared dashboard PIN in Settings.
+* **Multi-Language Interface**: Instant switching across **English**, **Hindi (हिन्दी)**, and **Kannada (ಕನ್ನಡ)** persisted per browser.
+* **Financial Analytics & 50/50 Split**:
+  * Tracks total harvest revenue, overall harvest labor & vehicle/other expenses, net profit, profit margin (SVG donut chart), and equal 50/50 partner shares.
+  * Separates overall harvest costs from individual crop sales so crop revenues stay accurate.
+* **Mobile-First Responsive UI**: Compact header, bottom action bar, bottom-sheet modals, and card-based ledgers built for phones and desktops.
+* **Excel Import & Export**: Upload `.xlsx` profit sheets or export a formatted `Crop Profit Tracker` workbook with live Excel formulas.
+* **Dual Database Support**: Uses **PostgreSQL** (`DATABASE_URL`) in cloud production and **SQLite** locally out of the box.
+
+## Tech Stack
+
+* **Backend**: Python, FastAPI, Uvicorn, Pydantic
+* **Database**: PostgreSQL (`pg8000`) / SQLite (`sqlite3`)
+* **Frontend**: Vanilla HTML5, CSS3, JavaScript (zero build step)
+* **Spreadsheets**: `openpyxl`
+* **Deployment**: Docker, Render
+
+## Project Structure
+
+```text
+Agriculture_Investment/
+├── app/
+│   ├── db.py           # SQLite & PostgreSQL adapter, schema, summary calculations
+│   ├── excel_io.py     # .xlsx parser and formula-enabled exporter
+│   └── main.py         # FastAPI app, auth cookies, REST endpoints
+├── static/
+│   ├── index.html      # Responsive dashboard & PIN lock screen
+│   ├── styles.css      # Desktop & mobile-first styling
+│   ├── app.js          # Dashboard state, charts, modals, mobile cards
+│   └── i18n.js         # English, Hindi, and Kannada translations
+├── main.py             # Root ASGI entrypoint
+├── seed_from_excel.py  # CLI helper to seed database from an .xlsx file
+├── Dockerfile          # Production container image
+├── render.yaml         # Render Web Service blueprint
+├── requirements.txt    # Python dependencies
+└── .env.example        # Environment variable template
 ```
 
-Open `http://localhost:8000` in your browser and unlock with PIN `1234` (change it in **Settings**).
+## Quick Start (Local Development)
 
-## Deploy Free on Vercel + Neon (Recommended, No Credit Card, No 15-Min Sleep)
-Vercel natively detects FastAPI via `main.py` and `requirements.txt`:
-1. Sign in at [vercel.com](https://vercel.com) with GitHub -> **Add New... -> Project** -> import `ManojGudagi/Agriculture_Investment`.
-2. In **Environment Variables**, add:
-   - `DATABASE_URL` = your Neon PostgreSQL connection string (from `.env` or Neon Console)
-   - `DASHBOARD_PIN` = your private PIN
-   - `SESSION_SECRET` = any random 32+ character string
-3. Click **Deploy**. Once live, open your `https://...vercel.app` URL, unlock, click **Excel Import/Export**, and upload `Profit Sheet.xlsx`.
+1. **Clone the repository** and create a virtual environment:
+   ```bash
+   git clone https://github.com/ManojGudagi/Agriculture_Investment.git
+   cd Agriculture_Investment
+   python -m venv .venv
+   ```
+2. **Install dependencies**:
+   ```powershell
+   # Windows PowerShell
+   .\.venv\Scripts\pip install -r requirements.txt
+   ```
+   ```bash
+   # macOS / Linux
+   .venv/bin/pip install -r requirements.txt
+   ```
+3. **Configure environment variables**:
+   Copy `.env.example` to `.env` and set your own PINs (`DASHBOARD_PIN`, `ADMIN_PIN`).
+   *(If `DATABASE_URL` is omitted, the app stores data locally in `data/farm.db`.)*
+4. **Run the server**:
+   ```powershell
+   .\.venv\Scripts\uvicorn main:app --reload --port 8000
+   ```
+   Open `http://localhost:8000` in your browser.
 
-## Alternative: Deploy on Render.com Free Tier
-Render Free Web Services have an ephemeral disk (local files reset on restart/redeploy), so connect a free external PostgreSQL database (such as **Neon.tech** or **Supabase**):
-1. Create a free PostgreSQL database on [Neon](https://neon.tech) or [Supabase](https://supabase.com) and copy the `postgresql://...` connection string.
-2. Push this project to a private GitHub repository.
-3. On [Render](https://render.com), click **New -> Blueprint** (uses `render.yaml` on `plan: free`), or **New -> Web Service** (`pip install -r requirements.txt`, `uvicorn app.main:app --host 0.0.0.0 --port $PORT`).
-4. In Render **Environment**, set:
-   - `DATABASE_URL` = your Neon/Supabase PostgreSQL URL
-   - `DASHBOARD_PIN` = your private PIN
-5. Open your `https://...onrender.com` URL, unlock, click **Excel Import/Export**, and upload `Profit Sheet.xlsx` once.
-6. *(Optional for 24/7 warm response)* Render Free spins down after 15 minutes of inactivity; add a free monitor on UptimeRobot or Cron-job.org pinging `https://your-app.onrender.com/api/health` every 10 minutes.
+## Environment Variables
+
+| Variable | Required | Description |
+| :--- | :--- | :--- |
+| `DASHBOARD_PIN` | Yes | Shared login PIN for regular users |
+| `ADMIN_PIN` | Recommended | Admin-only PIN required to update `DASHBOARD_PIN` in Settings |
+| `DATABASE_URL` | Cloud | PostgreSQL connection URL (falls back to SQLite if unset) |
+| `SESSION_SECRET` | Recommended | Secret key used to sign HTTP-only session cookies |
+| `USE_SQLITE` | Optional | Set to `1` to force local SQLite even when `.env` defines `DATABASE_URL` |
+
+## Deployment (Render + Docker)
+
+1. Push to GitHub and create a **Web Service** (Docker runtime) on Render using the included `Dockerfile`.
+2. Set `DATABASE_URL` (e.g., Neon PostgreSQL), `DASHBOARD_PIN`, `ADMIN_PIN`, and `SESSION_SECRET` in Render's **Environment** tab.
+3. Set the Health Check Path to `/api/health`.
+4. After first deploy, open the app, unlock, and import your `.xlsx` sheet via **Excel Import/Export**.

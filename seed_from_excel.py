@@ -72,5 +72,5 @@ def seed(profit_sheet_path: Path, force: bool = False) -> None:
 if __name__ == "__main__":
     force_flag = "--force" in sys.argv
     args = [a for a in sys.argv[1:] if a != "--force"]
-    profit_path = Path(args[0]) if len(args) > 0 else Path(r"C:\Users\Hp\Downloads\Profit Sheet.xlsx")
+    profit_path = Path(args[0]) if len(args) > 0 else Path("Profit Sheet.xlsx")
     seed(profit_path, force=force_flag)
