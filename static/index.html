@@ -104,6 +104,18 @@
         <button class="btn btn-sm btn-outline" id="btn-open-settings-banner" data-i18n="btnChangePin">Change PIN</button>
       </div>
 
+      <!-- Harvest Cycle / Season Switcher -->
+      <section class="cycle-bar" aria-label="Harvest Cycle Switcher">
+        <div class="cycle-bar-left">
+          <span class="cycle-label" data-i18n="cycleLabel">📅 Harvest Cycle</span>
+          <select id="cycle-select" class="cycle-select" aria-label="Select Harvest Cycle"></select>
+        </div>
+        <div class="cycle-bar-actions">
+          <button id="btn-new-cycle" class="btn btn-sm btn-primary" data-i18n="btnNewCycle">+ New Cycle</button>
+          <button id="btn-edit-cycle" class="btn btn-sm btn-outline" data-i18n="btnEditCycle">✏️ Rename / Manage</button>
+        </div>
+      </section>
+
       <!-- Top KPI Grid -->
       <section class="kpi-grid" aria-label="Key Profit Metrics">
         <article class="kpi-card kpi-highlight">
@@ -394,7 +406,7 @@
         <div class="excel-section">
           <h4 data-i18n="excelExportTitle">Export Live Profit Sheet to Excel</h4>
           <p class="muted tiny" data-i18n="excelExportSub">Download a formatted Crop Profit Tracker workbook with crop sales, overall harvest costs, and live 50/50 split formulas.</p>
-          <a href="/api/export-excel" class="btn btn-primary" download data-i18n="btnDownloadExcel">Download Profit Sheet (.xlsx)</a>
+          <a id="btn-download-excel" href="/api/export-excel" class="btn btn-primary" download data-i18n="btnDownloadExcel">Download Profit Sheet (.xlsx)</a>
         </div>
         <hr class="divider" />
         <form id="import-form" class="stack-md">
@@ -417,6 +429,40 @@
           </div>
         </form>
       </div>
+    </div>
+  </div>
+
+  <!-- Modal: Add / Rename Harvest Cycle -->
+  <div id="modal-cycle" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal">
+      <div class="modal-header">
+        <h3 id="cycle-modal-title">Start New Harvest Cycle</h3>
+        <button class="icon-btn" data-close="modal-cycle">✕</button>
+      </div>
+      <form id="cycle-form" class="modal-body stack-md">
+        <input type="hidden" id="cycle-id" />
+        <div class="grid-2">
+          <label class="field">
+            <span data-i18n="fieldCycleName">Cycle / Season Name</span>
+            <input id="cycle-name" type="text" placeholder="e.g. Harvest Cycle 2" data-i18n-placeholder="cycleNamePlaceholder" required />
+          </label>
+          <label class="field">
+            <span data-i18n="fieldCycleStartDate">Start Date</span>
+            <input id="cycle-start-date" type="date" />
+          </label>
+        </div>
+        <label class="field">
+          <span data-i18n="fieldNotes">Notes</span>
+          <input id="cycle-notes" type="text" placeholder="Optional crop/season notes" data-i18n-placeholder="cycleNotesPlaceholder" />
+        </label>
+        <div class="modal-footer cycle-modal-footer">
+          <button type="button" id="btn-delete-cycle" class="btn btn-danger-ghost hidden" data-i18n="btnDeleteCycle">Delete Cycle</button>
+          <div class="cycle-footer-right">
+            <button type="button" class="btn btn-outline" data-close="modal-cycle" data-i18n="btnCancel">Cancel</button>
+            <button type="submit" class="btn btn-primary" data-i18n="btnSaveCycle">Save Cycle</button>
+          </div>
+        </div>
+      </form>
     </div>
   </div>
 

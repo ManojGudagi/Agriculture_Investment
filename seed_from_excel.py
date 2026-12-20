@@ -3,25 +3,32 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
-from app.db import _now_iso, get_conn, init_db
+from app.db import _now_iso, get_conn, init_db, resolve_cycle
 from app.excel_io import parse_profit_sheet_xlsx
 
 
 def seed(profit_sheet_path: Path, force: bool = False) -> None:
     init_db()
     with get_conn() as conn:
-        sale_count = conn.fetchone("SELECT COUNT(*) AS cnt FROM harvest_sales")["cnt"]
-        he_count = conn.fetchone("SELECT COUNT(*) AS cnt FROM harvest_expenses")["cnt"]
+        _, active_cycle = resolve_cycle(conn)
+        cycle_id = int(active_cycle["id"])
+
+        sale_count = conn.fetchone(
+            "SELECT COUNT(*) AS cnt FROM harvest_sales WHERE cycle_id = ?", (cycle_id,)
+        )["cnt"]
+        he_count = conn.fetchone(
+            "SELECT COUNT(*) AS cnt FROM harvest_expenses WHERE cycle_id = ?", (cycle_id,)
+        )["cnt"]
 
         if (sale_count > 0 or he_count > 0) and not force:
             print(
-                f"Database already has {sale_count} harvest sales and {he_count} harvest expenses. Pass --force to replace."
+                f"Cycle '{active_cycle['name']}' already has {sale_count} harvest sales and {he_count} harvest expenses. Pass --force to replace."
             )
             return
 
         if force:
-            conn.execute("DELETE FROM harvest_sales")
-            conn.execute("DELETE FROM harvest_expenses")
+            conn.execute("DELETE FROM harvest_sales WHERE cycle_id = ?", (cycle_id,))
+            conn.execute("DELETE FROM harvest_expenses WHERE cycle_id = ?", (cycle_id,))
 
         parsed_profit = parse_profit_sheet_xlsx(profit_sheet_path.read_bytes())
         sales = parsed_profit["sales"]
@@ -31,11 +38,12 @@ def seed(profit_sheet_path: Path, force: bool = False) -> None:
             conn.insert(
                 """
                 INSERT INTO harvest_sales (
-                    sale_date, crop_name, unit, quantity_sold, price_per_unit,
+                    cycle_id, sale_date, crop_name, unit, quantity_sold, price_per_unit,
                     total_sales, notes, created_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
+                    cycle_id,
                     row["sale_date"],
                     row["crop_name"],
                     row["unit"],
@@ -51,10 +59,11 @@ def seed(profit_sheet_path: Path, force: bool = False) -> None:
             conn.insert(
                 """
                 INSERT INTO harvest_expenses (
-                    expense_date, expense_type, description, amount, notes, created_at
-                ) VALUES (?, ?, ?, ?, ?, ?)
+                    cycle_id, expense_date, expense_type, description, amount, notes, created_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
+                    cycle_id,
                     row["expense_date"],
                     row["expense_type"],
                     row["description"],
@@ -65,7 +74,7 @@ def seed(profit_sheet_path: Path, force: bool = False) -> None:
             )
 
         print(
-            f"Seeded {len(sales)} harvest sales and {len(harvest_expenses)} overall harvest expenses."
+            f"Seeded {len(sales)} harvest sales and {len(harvest_expenses)} overall harvest expenses into '{active_cycle['name']}'."
         )
 
 

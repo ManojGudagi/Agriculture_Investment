@@ -212,8 +212,9 @@ def export_profit_sheet_xlsx(summary: dict[str, Any]) -> bytes:
     ws_prof.title = "Crop Profit Tracker"
     o1 = summary["settings"]["owner1_name"]
     o2 = summary["settings"]["owner2_name"]
+    cycle_name = (summary.get("active_cycle") or {}).get("name", "Cycle 1")
 
-    ws_prof["A1"] = f"{summary['settings']['farm_name']} — Crop Harvest Sales & 50/50 Profit Split"
+    ws_prof["A1"] = f"{summary['settings']['farm_name']} ({cycle_name}) — Crop Harvest Sales & 50/50 Profit Split"
     ws_prof["A1"].font = title_font
 
     prof_headers = [

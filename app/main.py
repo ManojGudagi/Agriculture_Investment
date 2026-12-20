@@ -20,6 +20,7 @@ from app.db import (
     get_settings,
     hash_pin,
     init_db,
+    resolve_cycle,
 )
 from app.excel_io import export_profit_sheet_xlsx, parse_profit_sheet_xlsx
 
@@ -86,6 +87,7 @@ class LoginPayload(BaseModel):
 
 
 class HarvestSalePayload(BaseModel):
+    cycle_id: int | None = None
     sale_date: str = ""
     crop_name: str = Field(..., min_length=1, max_length=200)
     unit: str = Field(default="Bundle", min_length=1, max_length=50)
@@ -95,10 +97,17 @@ class HarvestSalePayload(BaseModel):
 
 
 class HarvestExpensePayload(BaseModel):
+    cycle_id: int | None = None
     expense_date: str = ""
     expense_type: str = Field(..., min_length=1, max_length=100)
     description: str = Field(..., min_length=1, max_length=300)
     amount: float = Field(..., gt=0)
+    notes: str = ""
+
+
+class CyclePayload(BaseModel):
+    name: str = Field(..., min_length=1, max_length=120)
+    start_date: str = ""
     notes: str = ""
 
 
@@ -159,9 +168,9 @@ def logout(response: Response) -> dict[str, bool]:
 
 
 @app.get("/api/dashboard")
-def get_dashboard(role: str = Depends(require_auth)) -> dict:
+def get_dashboard(cycle_id: int | None = None, role: str = Depends(require_auth)) -> dict:
     with get_conn() as conn:
-        summary = compute_summary(conn)
+        summary = compute_summary(conn, cycle_id=cycle_id)
     summary["settings"]["is_admin"] = role == "admin"
     summary["settings"]["using_default_pin"] = (
         role == "admin" and summary["settings"]["using_default_pin"]
@@ -172,18 +181,83 @@ def get_dashboard(role: str = Depends(require_auth)) -> dict:
     return summary
 
 
+@app.post("/api/cycles", dependencies=[Depends(require_auth)])
+def create_cycle(payload: CyclePayload) -> dict:
+    with get_conn() as conn:
+        new_id = conn.insert(
+            """
+            INSERT INTO harvest_cycles (name, start_date, notes, created_at)
+            VALUES (?, ?, ?, ?)
+            """,
+            (
+                payload.name.strip(),
+                payload.start_date.strip(),
+                payload.notes.strip(),
+                _now_iso(),
+            ),
+        )
+        conn.execute(
+            "INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+            ("active_cycle_id", str(new_id)),
+        )
+    return {"id": new_id, "status": "created"}
+
+
+@app.put("/api/cycles/{cycle_id}", dependencies=[Depends(require_auth)])
+def update_cycle(cycle_id: int, payload: CyclePayload) -> dict:
+    with get_conn() as conn:
+        rowcount = conn.execute(
+            """
+            UPDATE harvest_cycles
+            SET name=?, start_date=?, notes=?
+            WHERE id=?
+            """,
+            (
+                payload.name.strip(),
+                payload.start_date.strip(),
+                payload.notes.strip(),
+                cycle_id,
+            ),
+        )
+        if rowcount == 0:
+            raise HTTPException(status_code=404, detail="Harvest cycle not found")
+    return {"status": "updated"}
+
+
+@app.delete("/api/cycles/{cycle_id}", dependencies=[Depends(require_auth)])
+def delete_cycle(cycle_id: int) -> dict:
+    with get_conn() as conn:
+        total = conn.fetchone("SELECT COUNT(*) AS cnt FROM harvest_cycles")["cnt"]
+        if total <= 1:
+            raise HTTPException(status_code=400, detail="Cannot delete the only remaining harvest cycle")
+        rowcount = conn.execute("DELETE FROM harvest_cycles WHERE id=?", (cycle_id,))
+        if rowcount == 0:
+            raise HTTPException(status_code=404, detail="Harvest cycle not found")
+        conn.execute("DELETE FROM harvest_sales WHERE cycle_id=?", (cycle_id,))
+        conn.execute("DELETE FROM harvest_expenses WHERE cycle_id=?", (cycle_id,))
+        fallback = conn.fetchone("SELECT id FROM harvest_cycles ORDER BY id DESC LIMIT 1")
+        if fallback:
+            conn.execute(
+                "INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+                ("active_cycle_id", str(fallback["id"])),
+            )
+    return {"status": "deleted"}
+
+
 @app.post("/api/harvest-sales", dependencies=[Depends(require_auth)])
 def create_harvest_sale(payload: HarvestSalePayload) -> dict:
     total_sales = round(payload.quantity_sold * payload.price_per_unit, 2)
     with get_conn() as conn:
+        _, selected_cycle = resolve_cycle(conn, payload.cycle_id)
         new_id = conn.insert(
             """
             INSERT INTO harvest_sales (
-                sale_date, crop_name, unit, quantity_sold, price_per_unit,
+                cycle_id, sale_date, crop_name, unit, quantity_sold, price_per_unit,
                 total_sales, notes, created_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
+                int(selected_cycle["id"]),
                 payload.sale_date.strip(),
                 payload.crop_name.strip(),
                 payload.unit.strip(),
@@ -236,13 +310,15 @@ def delete_harvest_sale(sale_id: int) -> dict:
 @app.post("/api/harvest-expenses", dependencies=[Depends(require_auth)])
 def create_harvest_expense(payload: HarvestExpensePayload) -> dict:
     with get_conn() as conn:
+        _, selected_cycle = resolve_cycle(conn, payload.cycle_id)
         new_id = conn.insert(
             """
             INSERT INTO harvest_expenses (
-                expense_date, expense_type, description, amount, notes, created_at
-            ) VALUES (?, ?, ?, ?, ?, ?)
+                cycle_id, expense_date, expense_type, description, amount, notes, created_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?)
             """,
             (
+                int(selected_cycle["id"]),
                 payload.expense_date.strip(),
                 payload.expense_type.strip(),
                 payload.description.strip(),
@@ -310,6 +386,7 @@ def update_settings(payload: SettingsPayload, role: str = Depends(require_auth))
 @app.post("/api/import-excel", dependencies=[Depends(require_auth)])
 async def import_excel(
     mode: str = Form("append"),
+    cycle_id: int | None = Form(None),
     file: UploadFile = File(...),
 ) -> dict:
     raw = await file.read()
@@ -322,18 +399,21 @@ async def import_excel(
     harvest_expenses = parsed_profit["harvest_expenses"]
 
     with get_conn() as conn:
+        _, selected_cycle = resolve_cycle(conn, cycle_id)
+        target_cycle_id = int(selected_cycle["id"])
         if mode == "replace":
-            conn.execute("DELETE FROM harvest_sales")
-            conn.execute("DELETE FROM harvest_expenses")
+            conn.execute("DELETE FROM harvest_sales WHERE cycle_id = ?", (target_cycle_id,))
+            conn.execute("DELETE FROM harvest_expenses WHERE cycle_id = ?", (target_cycle_id,))
         for row in sales:
             conn.insert(
                 """
                 INSERT INTO harvest_sales (
-                    sale_date, crop_name, unit, quantity_sold, price_per_unit,
+                    cycle_id, sale_date, crop_name, unit, quantity_sold, price_per_unit,
                     total_sales, notes, created_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
+                    target_cycle_id,
                     row["sale_date"],
                     row["crop_name"],
                     row["unit"],
@@ -348,10 +428,11 @@ async def import_excel(
             conn.insert(
                 """
                 INSERT INTO harvest_expenses (
-                    expense_date, expense_type, description, amount, notes, created_at
-                ) VALUES (?, ?, ?, ?, ?, ?)
+                    cycle_id, expense_date, expense_type, description, amount, notes, created_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
+                    target_cycle_id,
                     row["expense_date"],
                     row["expense_type"],
                     row["description"],
@@ -365,20 +446,23 @@ async def import_excel(
         "imported_count": len(sales) + len(harvest_expenses),
         "sales_count": len(sales),
         "harvest_expenses_count": len(harvest_expenses),
+        "cycle_id": target_cycle_id,
         "mode": mode,
     }
 
 
 @app.get("/api/export-excel", dependencies=[Depends(require_auth)])
-def export_excel() -> Response:
+def export_excel(cycle_id: int | None = None) -> Response:
     with get_conn() as conn:
-        summary = compute_summary(conn)
+        summary = compute_summary(conn, cycle_id=cycle_id)
     xlsx_bytes = export_profit_sheet_xlsx(summary)
+    raw_name = (summary.get("active_cycle") or {}).get("name", "Profit_Sheet")
+    safe_name = "".join(ch if ch.isalnum() or ch in ("-", "_") else "_" for ch in raw_name).strip("_") or "Cycle"
     return Response(
         content=xlsx_bytes,
         media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
         headers={
-            "Content-Disposition": 'attachment; filename="Crop_Profit_Tracker_Export.xlsx"'
+            "Content-Disposition": f'attachment; filename="Crop_Profit_{safe_name}.xlsx"'
         },
     )
 

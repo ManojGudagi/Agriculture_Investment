@@ -220,6 +220,50 @@ def ensure_db() -> None:
         init_db()
 
 
+def _ensure_cycle_schema(conn: DBConn) -> int:
+    """Create harvest_cycles, add cycle_id columns on both dialects, and backfill legacy rows."""
+    pk = "SERIAL PRIMARY KEY" if conn.dialect == "postgres" else "INTEGER PRIMARY KEY AUTOINCREMENT"
+    conn.execute(
+        f"""
+        CREATE TABLE IF NOT EXISTS harvest_cycles (
+            id {pk},
+            name TEXT NOT NULL,
+            start_date TEXT NOT NULL DEFAULT '',
+            notes TEXT NOT NULL DEFAULT '',
+            created_at TEXT NOT NULL
+        )
+        """
+    )
+
+    if conn.dialect == "postgres":
+        conn.execute("ALTER TABLE harvest_sales ADD COLUMN IF NOT EXISTS cycle_id INTEGER")
+        conn.execute("ALTER TABLE harvest_expenses ADD COLUMN IF NOT EXISTS cycle_id INTEGER")
+    else:
+        sales_cols = [r["name"] for r in conn.fetchall("PRAGMA table_info(harvest_sales)")]
+        if "cycle_id" not in sales_cols:
+            conn.execute("ALTER TABLE harvest_sales ADD COLUMN cycle_id INTEGER")
+        exp_cols = [r["name"] for r in conn.fetchall("PRAGMA table_info(harvest_expenses)")]
+        if "cycle_id" not in exp_cols:
+            conn.execute("ALTER TABLE harvest_expenses ADD COLUMN cycle_id INTEGER")
+
+    first_cycle = conn.fetchone("SELECT id FROM harvest_cycles ORDER BY id ASC LIMIT 1")
+    if first_cycle is None:
+        today_str = datetime.now(timezone.utc).date().isoformat()
+        first_id = conn.insert(
+            """
+            INSERT INTO harvest_cycles (name, start_date, notes, created_at)
+            VALUES (?, ?, ?, ?)
+            """,
+            ("Harvest Cycle 1", today_str, "", _now_iso()),
+        )
+    else:
+        first_id = int(first_cycle["id"])
+
+    conn.execute("UPDATE harvest_sales SET cycle_id = ? WHERE cycle_id IS NULL", (first_id,))
+    conn.execute("UPDATE harvest_expenses SET cycle_id = ? WHERE cycle_id IS NULL", (first_id,))
+    return first_id
+
+
 def init_db() -> None:
     global _SCHEMA_READY
     with get_conn() as conn:
@@ -238,6 +282,7 @@ def init_db() -> None:
             f"""
             CREATE TABLE IF NOT EXISTS harvest_sales (
                 id {pk},
+                cycle_id INTEGER,
                 sale_date TEXT NOT NULL DEFAULT '',
                 crop_name TEXT NOT NULL,
                 unit TEXT NOT NULL DEFAULT 'Bundle',
@@ -253,6 +298,7 @@ def init_db() -> None:
             f"""
             CREATE TABLE IF NOT EXISTS harvest_expenses (
                 id {pk},
+                cycle_id INTEGER,
                 expense_date TEXT NOT NULL DEFAULT '',
                 expense_type TEXT NOT NULL,
                 description TEXT NOT NULL,
@@ -266,11 +312,14 @@ def init_db() -> None:
         if conn.dialect == "sqlite":
             _migrate_sqlite_tables(conn)
 
+        first_cycle_id = _ensure_cycle_schema(conn)
+
         defaults = {
             "farm_name": "Crop Harvest Profit Tracker",
             "plot_size": "1 Acre",
             "owner1_name": "Person 1",
             "owner2_name": "Person 2",
+            "active_cycle_id": str(first_cycle_id),
             "session_secret": os.environ.get("SESSION_SECRET") or secrets.token_hex(32),
         }
         for key, value in defaults.items():
@@ -306,13 +355,66 @@ def verify_pin(conn: DBConn, candidate_pin: str) -> bool:
     return authenticate_pin(conn, candidate_pin) is not None
 
 
-def compute_summary(conn: DBConn) -> dict[str, Any]:
+def resolve_cycle(
+    conn: DBConn, requested_cycle_id: int | None = None
+) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+    cycles = conn.fetchall("SELECT * FROM harvest_cycles ORDER BY id ASC")
+    if not cycles:
+        first_id = _ensure_cycle_schema(conn)
+        cycles = conn.fetchall("SELECT * FROM harvest_cycles ORDER BY id ASC")
+        settings_active = first_id
+    else:
+        settings = get_settings(conn)
+        try:
+            settings_active = int(settings.get("active_cycle_id") or cycles[-1]["id"])
+        except ValueError:
+            settings_active = int(cycles[-1]["id"])
+
+    sales_by_cycle = {
+        int(r["cycle_id"]): (int(r["cnt"]), float(r["total"] or 0.0))
+        for r in conn.fetchall(
+            "SELECT cycle_id, COUNT(*) AS cnt, COALESCE(SUM(total_sales), 0) AS total FROM harvest_sales WHERE cycle_id IS NOT NULL GROUP BY cycle_id"
+        )
+    }
+    cost_by_cycle = {
+        int(r["cycle_id"]): (int(r["cnt"]), float(r["total"] or 0.0))
+        for r in conn.fetchall(
+            "SELECT cycle_id, COUNT(*) AS cnt, COALESCE(SUM(amount), 0) AS total FROM harvest_expenses WHERE cycle_id IS NOT NULL GROUP BY cycle_id"
+        )
+    }
+
+    for c in cycles:
+        cid = int(c["id"])
+        s_cnt, s_tot = sales_by_cycle.get(cid, (0, 0.0))
+        e_cnt, e_tot = cost_by_cycle.get(cid, (0, 0.0))
+        c["sale_count"] = s_cnt
+        c["harvest_expense_count"] = e_cnt
+        c["total_sales"] = round(s_tot, 2)
+        c["total_cost"] = round(e_tot, 2)
+        c["net_profit"] = round(s_tot - e_tot, 2)
+
+    by_id = {int(c["id"]): c for c in cycles}
+    if requested_cycle_id is not None and requested_cycle_id in by_id:
+        selected = by_id[requested_cycle_id]
+    elif settings_active in by_id:
+        selected = by_id[settings_active]
+    else:
+        selected = cycles[-1]
+    return cycles, selected
+
+
+def compute_summary(conn: DBConn, cycle_id: int | None = None) -> dict[str, Any]:
     settings = get_settings(conn)
+    cycles, selected_cycle = resolve_cycle(conn, cycle_id)
+    selected_id = int(selected_cycle["id"])
+
     sales = conn.fetchall(
-        "SELECT * FROM harvest_sales ORDER BY sale_date DESC, id DESC"
+        "SELECT * FROM harvest_sales WHERE cycle_id = ? ORDER BY sale_date DESC, id DESC",
+        (selected_id,),
     )
     harvest_expenses = conn.fetchall(
-        "SELECT * FROM harvest_expenses ORDER BY expense_date DESC, id DESC"
+        "SELECT * FROM harvest_expenses WHERE cycle_id = ? ORDER BY expense_date DESC, id DESC",
+        (selected_id,),
     )
 
     total_harvest_sales = sum(float(s["total_sales"]) for s in sales)
@@ -371,6 +473,8 @@ def compute_summary(conn: DBConn) -> dict[str, Any]:
             "sale_count": len(sales),
             "harvest_expense_count": len(harvest_expenses),
         },
+        "cycles": cycles,
+        "active_cycle": selected_cycle,
         "expense_breakdown": list(expense_type_totals.values()),
         "harvest_sales": sales,
         "harvest_expenses": harvest_expenses,

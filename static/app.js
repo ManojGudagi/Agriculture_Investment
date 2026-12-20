@@ -1,5 +1,10 @@
 const state = {
   data: null,
+  cycleId: (() => {
+    const raw = localStorage.getItem("farm_cycle_id");
+    const parsed = raw ? Number(raw) : null;
+    return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
+  })(),
 };
 
 const $ = (id) => document.getElementById(id);
@@ -105,7 +110,12 @@ async function init() {
 }
 
 async function loadDashboard() {
-  state.data = await api("/api/dashboard");
+  const qs = state.cycleId ? `?cycle_id=${encodeURIComponent(state.cycleId)}` : "";
+  state.data = await api(`/api/dashboard${qs}`);
+  if (state.data?.active_cycle?.id) {
+    state.cycleId = Number(state.data.active_cycle.id);
+    localStorage.setItem("farm_cycle_id", String(state.cycleId));
+  }
   renderAll();
 }
 
@@ -115,12 +125,29 @@ function renderAll() {
 
   const {
     settings,
+    cycles,
+    active_cycle,
     kpis,
     expense_breakdown,
     harvest_sales,
     harvest_expenses,
     meta,
   } = d;
+
+  // Cycle Switcher & Export Link
+  const cycleSel = $("cycle-select");
+  cycleSel.innerHTML = (cycles || [])
+    .map((c) => {
+      const label = `${c.name} (${formatINR(c.net_profit)})`;
+      return `<option value="${Number(c.id)}">${escapeHtml(label)}</option>`;
+    })
+    .join("");
+  if (active_cycle?.id) {
+    cycleSel.value = String(active_cycle.id);
+  }
+  if ($("btn-download-excel") && active_cycle?.id) {
+    $("btn-download-excel").href = `/api/export-excel?cycle_id=${Number(active_cycle.id)}`;
+  }
 
   // Header & Banner
   $("farm-title").textContent = settings.farm_name;
@@ -459,6 +486,17 @@ function openSettingsModal() {
   openModal("modal-settings");
 }
 
+function openCycleModal(existing = null) {
+  const cycles = state.data?.cycles || [];
+  $("cycle-modal-title").textContent = existing ? tr("modalCycleEdit") : tr("modalCycleAdd");
+  $("cycle-id").value = existing ? existing.id : "";
+  $("cycle-name").value = existing ? existing.name : tr("defaultNewCycleName", { num: cycles.length + 1 });
+  $("cycle-start-date").value = existing ? (existing.start_date || todayISO()) : todayISO();
+  $("cycle-notes").value = existing ? (existing.notes || "") : "";
+  $("btn-delete-cycle").classList.toggle("hidden", !(existing && cycles.length > 1));
+  openModal("modal-cycle");
+}
+
 function bindEvents() {
   $("lang-select").addEventListener("change", (ev) => applyLanguage(ev.target.value));
   $("auth-lang-select").addEventListener("change", (ev) => applyLanguage(ev.target.value));
@@ -518,6 +556,56 @@ function bindEvents() {
   $("btn-mobile-excel").addEventListener("click", openExcelModal);
   $("btn-settings").addEventListener("click", openSettingsModal);
   $("btn-open-settings-banner").addEventListener("click", openSettingsModal);
+  $("cycle-select").addEventListener("change", async (ev) => {
+    state.cycleId = Number(ev.target.value);
+    localStorage.setItem("farm_cycle_id", String(state.cycleId));
+    await loadDashboard();
+  });
+  $("btn-new-cycle").addEventListener("click", () => openCycleModal(null));
+  $("btn-edit-cycle").addEventListener("click", () => {
+    if (state.data?.active_cycle) openCycleModal(state.data.active_cycle);
+  });
+
+  $("cycle-form").addEventListener("submit", async (ev) => {
+    ev.preventDefault();
+    const id = $("cycle-id").value;
+    const payload = {
+      name: $("cycle-name").value,
+      start_date: $("cycle-start-date").value,
+      notes: $("cycle-notes").value,
+    };
+    try {
+      const res = await api(id ? `/api/cycles/${id}` : "/api/cycles", {
+        method: id ? "PUT" : "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      if (!id && res.id) {
+        state.cycleId = Number(res.id);
+        localStorage.setItem("farm_cycle_id", String(state.cycleId));
+      }
+      closeModal("modal-cycle");
+      await loadDashboard();
+      showToast(id ? tr("toastCycleUpdated") : tr("toastCycleCreated"));
+    } catch (err) {
+      showToast(err.message);
+    }
+  });
+
+  $("btn-delete-cycle").addEventListener("click", async () => {
+    const id = $("cycle-id").value;
+    if (!id || !confirm(tr("confirmDeleteCycle"))) return;
+    try {
+      await api(`/api/cycles/${id}`, { method: "DELETE" });
+      state.cycleId = null;
+      localStorage.removeItem("farm_cycle_id");
+      closeModal("modal-cycle");
+      await loadDashboard();
+      showToast(tr("toastCycleDeleted"));
+    } catch (err) {
+      showToast(err.message);
+    }
+  });
 
   document.querySelectorAll("[data-close]").forEach((btn) => {
     btn.addEventListener("click", () => closeModal(btn.dataset.close));
@@ -539,6 +627,7 @@ function bindEvents() {
     ev.preventDefault();
     const id = $("sale-id").value;
     const payload = {
+      cycle_id: state.cycleId,
       sale_date: $("sale-date").value,
       crop_name: $("sale-crop").value,
       unit: $("sale-unit").value,
@@ -565,6 +654,7 @@ function bindEvents() {
     ev.preventDefault();
     const id = $("he-id").value;
     const payload = {
+      cycle_id: state.cycleId,
       expense_date: $("he-date").value,
       expense_type: $("he-type").value,
       description: $("he-desc").value,
@@ -618,6 +708,7 @@ function bindEvents() {
     if (!file) return;
     const fd = new FormData();
     fd.append("mode", $("imp-mode").value);
+    if (state.cycleId) fd.append("cycle_id", String(state.cycleId));
     fd.append("file", file);
     const resultEl = $("imp-result");
     resultEl.className = "alert hidden";
